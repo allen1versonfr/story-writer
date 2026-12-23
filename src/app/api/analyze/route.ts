@@ -1,5 +1,5 @@
 import { fromThisApp } from "@/lib/guard";
-import { labelTheRest } from "@/lib/labels";
+import { labelTheRest, stopLabels } from "@/lib/labels";
 import { lineStream } from "@/lib/lines";
 import { type Analysis, analyzePhotos } from "@/lib/photos";
 
@@ -8,6 +8,8 @@ export type AnalyzeEvent = { progress: string } | { done: Analysis } | { error: 
 export async function POST(request: Request) {
   if (!fromThisApp(request)) return new Response("Forbidden", { status: 403 });
   const { characterId, photoIds, appearance } = await request.json();
+  // It labels what it looks at, and the rest is picked up again afterwards.
+  stopLabels();
   return lineStream<AnalyzeEvent>(async (send, signal) => {
     try {
       const progress = (message: string) => send({ progress: message });

@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { dollars, estimate, estimateExtras } from "@/lib/cost";
 import { shortName } from "@/lib/models";
 import { buildPrompt, promptText, TOO_LONG } from "@/lib/prompt";
-import type { Character, MasterPrompt, Part, PublicModel } from "@/lib/types";
+import type { Character, Fact, MasterPrompt, Part, PublicModel } from "@/lib/types";
 import { startReply, stopReply, useReplies } from "./liveReplies";
 import { useAwake } from "./useAwake";
 import { useModelStatus } from "./useModelStatus";
@@ -27,6 +27,7 @@ type Props = {
   memory?: { text: string; upto: number };
   /** What the writer is told about the reader, from tasteText. */
   taste: string;
+  facts: Fact[];
   savedMessage: string;
   savedWords: number;
   spent: number;
@@ -36,7 +37,7 @@ type Props = {
 };
 
 export function Composer(props: Props) {
-  const { chatId, settings, masterPrompt, characters, parts, memory, taste, savedMessage, savedWords, spent, busy, create } = props;
+  const { chatId, settings, masterPrompt, characters, parts, memory, taste, facts, savedMessage, savedWords, spent, busy, create } = props;
   const router = useRouter();
   const live = useReplies().get(chatId ?? 0);
   const [typed, setTyped] = useState<string | null>(null);
@@ -50,7 +51,7 @@ export function Composer(props: Props) {
   // A message that failed goes back in the box, unless it was a second try at one that is still in the chat.
   const unsent = live ? (live.status === "failed" && live.replaces === undefined ? live.message : "") : busy ? "" : savedMessage;
   const message = typed ?? unsent;
-  const prompt = buildPrompt({ masterPrompt, characters, taste, memory, parts, instruction: message, words, context: settings.context });
+  const prompt = buildPrompt({ masterPrompt, characters, taste, facts, memory, parts, instruction: message, words, context: settings.context });
   const price = estimate(settings, promptText(prompt), words);
   const extras = estimateExtras(settings, words);
   const model = shortName(status?.active ?? settings.model);
@@ -145,7 +146,8 @@ export function Composer(props: Props) {
         <summary>What gets sent</summary>
         <div className="sent">
           <p>
-            {masterPrompt ? `The master prompt "${masterPrompt.title}"` : "No master prompt"}, {taste && "your rules, "}{prompt.notesUsed && "the story notes, "}{cast}
+            {masterPrompt ? `The master prompt "${masterPrompt.title}"` : "No master prompt"}, {taste && "your rules, "}{prompt.notesUsed && "the story notes, "}
+            {prompt.factNames.length > 0 && `what you wrote about ${prompt.factNames.join(", ")}, `}{cast}
             {prompt.wordsTotal > 0 &&
               (prompt.wordsSent === prompt.wordsTotal
                 ? ", and the whole chat so far"

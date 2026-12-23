@@ -31,6 +31,7 @@ billed by that service; the app shows an estimate first and the actual cost afte
 2. In **Vault**, save story prompts with their characters attached and start a chat from any of them. Master prompts, for
    fixed rules, are there too.
    Tick **Put this character in every story** on a character, such as a general male lead, and no chat needs them picked.
+   **Vault > World facts** are told to the AI only when their words come up in a chat.
 3. In **Chats**, pick who is in it and type. Say what happens next, or ask something about the story. **Carry on** with
    an empty box continues it. Each chat keeps its own characters, master prompt and history.
 

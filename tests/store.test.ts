@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, test } from "node:test";
+import { castOf } from "../src/lib/cast.ts";
 import * as store from "../src/lib/store.ts";
 
 const dir = mkdtempSync(path.join(tmpdir(), "story-writer-"));
@@ -68,4 +69,25 @@ test("a story prompt keeps its characters, and outlives them", () => {
   assert.deepEqual(saved()!.characterIds, []);
   store.deleteStoryPrompt(id);
   assert.equal(saved(), undefined);
+});
+
+test("each chat picks a personality, and deleting it goes back to the usual one", () => {
+  const [mara, tobin] = [person("Mara"), person("Tobin")];
+  const find = (id: number) => store.listCharacters().find((c) => c.id === id)!;
+  store.saveAlternates(mara, [{ id: null, name: "Young", notes: "Reckless" }, { id: null, name: "Old", notes: "Bitter" }]);
+  store.saveAlternates(tobin, [{ id: null, name: "Drunk", notes: "Loud" }]);
+  const [young, old] = find(mara).alternates;
+  const base = { title: "T", promptId: null, characterIds: [mara, tobin], showPictures: 1 };
+  const one = store.saveStory(null, { ...base, personalities: { [mara]: young.id, [tobin]: young.id } });
+  const two = store.saveStory(null, base);
+  const personality = (chat: number) => {
+    const { characterIds, personalities } = store.getStory(chat)!;
+    return castOf(store.listCharacters(), characterIds, personalities).find((c) => c.id === mara)!.personality;
+  };
+  assert.deepEqual(store.getStory(one)!.personalities, { [mara]: young.id }, "nobody gets another character's personality");
+  assert.deepEqual([personality(one), personality(two)], ["Reckless", ""]);
+  store.saveAlternates(mara, [{ id: young.id, name: "Young", notes: "Fearless" }, old]);
+  assert.equal(personality(one), "Fearless");
+  store.saveAlternates(mara, [old]);
+  assert.deepEqual([personality(one), find(mara).alternates, find(tobin).alternates.length], ["", [old], 1]);
 });

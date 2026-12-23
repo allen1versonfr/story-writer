@@ -42,7 +42,7 @@ after(() => {
 });
 
 test("data from before photos existed still opens", () => {
-  assert.deepEqual(store.listCharacters()[0], { id: 1, name: "Old friend", description: "d", personality: "p", appearance: "", everywhere: 0 });
+  assert.deepEqual(store.listCharacters()[0], { id: 1, name: "Old friend", description: "d", personality: "p", appearance: "", everywhere: 0, alternates: [] });
 });
 
 test("keeps originals, skips repeats, refuses files that aren't pictures", async () => {
@@ -58,6 +58,28 @@ test("keeps originals, skips repeats, refuses files that aren't pictures", async
   assert.ok((await readPhoto(photo)).equals(bytes));
   const small = await sharp(await shrink(photo, 480)).metadata();
   assert.deepEqual([small.format, small.width], ["jpeg", 480]);
+});
+
+/** Something with edges and shades in it. right moves the subject. */
+const scene = (right = 0, width = 1200) =>
+  sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 500" width="${width}" height="${width * 1.25}">
+    <linearGradient id="g" x2="0" y2="1"><stop stop-color="#7fa3c7"/><stop offset="1" stop-color="#3c2f22"/></linearGradient>
+    <rect width="400" height="500" fill="url(#g)"/><circle cx="${200 + right}" cy="170" r="70" fill="#d9a07a"/>
+    <rect x="${120 + right}" y="250" width="160" height="250" fill="#a33"/><path d="M0 420L400 380" stroke="#eee" stroke-width="6"/></svg>`));
+
+test("a resized or re-saved copy is a repeat, and the next shot isn't", async () => {
+  const id = person("Dee");
+  assert.equal(await addPhoto(id, "original.png", await scene().png().toBuffer()), true);
+  // As if it had been added by an earlier version.
+  const db = new DatabaseSync(path.join(dir, "stories.db"));
+  db.exec("UPDATE photos SET print = NULL");
+  db.close();
+  assert.equal(await addPhoto(id, "sent.jpg", await scene(0, 480).jpeg({ quality: 55 }).toBuffer()), false);
+  assert.equal(await addPhoto(id, "saved.webp", await scene().webp({ quality: 70 }).toBuffer()), false);
+  assert.equal(await addPhoto(id, "next.jpg", await scene(9).jpeg().toBuffer()), true);
+  assert.equal(await addPhoto(id, "crop.jpg", await scene().extract({ left: 0, top: 0, width: 1200, height: 1200 }).jpeg().toBuffer()), true);
+  assert.equal(await addPhoto(person("Eli"), "original.png", await scene().png().toBuffer()), true, "someone else can have the same picture");
+  assert.equal(store.listPhotos(id).length, 3);
 });
 
 test("analysis looks once at each of this character's photos, saves what it saw, and can be undone", async () => {
@@ -205,8 +227,8 @@ test("a huge folder is sampled evenly", () => {
 
 test("removing photos or a character removes the files", async () => {
   const id = person("Di");
-  await addPhoto(id, "1.png", await picture("png", 100, "#010101"));
-  await addPhoto(id, "2.png", await picture("png", 100, "#020202"));
+  await addPhoto(id, "1.png", await picture("png", 100, "#101010"));
+  await addPhoto(id, "2.png", await picture("png", 100, "#808080"));
   const folder = path.join(dir, "photos", String(id));
   removePhotos([store.listPhotos(id)[0].id]);
   assert.equal(readdirSync(folder).length, 1);

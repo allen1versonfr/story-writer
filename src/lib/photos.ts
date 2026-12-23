@@ -10,6 +10,7 @@ import { MAX_DESCRIBED } from "./cost.ts";
 import { isVideo, LARGEST_PHOTO, LARGEST_VIDEO, MOMENTS } from "./media.ts";
 import { inVideo, LOOK, LOOK_SCHEMA, MERGE, MERGE_SCHEMA, readLooks, readScene } from "./looks.ts";
 import { readyModel, unloadModels } from "./ollama.ts";
+import { printOf, samePicture } from "./same-picture.ts";
 import * as store from "./store.ts";
 import type { Photo } from "./types.ts";
 import { convert, startsLikeVideo, stills } from "./video.ts";
@@ -25,15 +26,36 @@ export const MIME: Record<string, string> = {
 const folder = (characterId: number) => path.join(store.dataDir(), "photos", String(characterId));
 export const fileOf = (photo: Photo) => path.join(folder(photo.characterId), photo.file);
 
-/** Keeps the original file. Named by its contents, so adding the same folder twice makes no duplicates. */
+/** What this character's photos look like. Works it out for photos added before the app kept track. */
+async function printsOf(characterId: number): Promise<string[]> {
+  const prints = store.listPrints(characterId);
+  const missing = store.listPhotos(characterId).filter((photo) => !prints.has(photo.id) && !isVideo(photo.file));
+  for (let i = 0; i < missing.length; i += 4) {
+    await Promise.all(
+      missing.slice(i, i + 4).map(async (photo) => {
+        const print = await readPhoto(photo).then(printOf).catch(() => null);
+        if (print === null) return;
+        store.savePrint(photo.id, print);
+        prints.set(photo.id, print);
+      }),
+    );
+  }
+  return [...prints.values()];
+}
+
+/** Keeps the original file, unless this character has the picture already, even in another size or format. */
 export async function addPhoto(characterId: number, name: string, bytes: Buffer): Promise<boolean> {
   const format = await sharp(bytes).metadata().then((m) => m.format, () => undefined);
   if (!format || !(format in MIME)) throw new Error("Not a JPG, PNG, WebP or GIF picture, or a video.");
   if (!store.listCharacters().some((c) => c.id === characterId)) throw new Error("This character no longer exists.");
   const file = `${createHash("sha256").update(bytes).digest("hex")}.${format}`;
+  if (store.listPhotos(characterId).some((photo) => photo.file === file)) return false;
+  const print = await printOf(bytes);
+  // Two animations can start the same, so those only count as copies when the file is.
+  if (format !== "gif" && (await printsOf(characterId)).some((other) => samePicture(print, other))) return false;
   mkdirSync(folder(characterId), { recursive: true });
   writeFileSync(path.join(folder(characterId), file), bytes);
-  return store.addPhoto(characterId, file, name.slice(0, 200));
+  return store.addPhoto(characterId, file, name.slice(0, 200), print);
 }
 
 /** Keeps a converted copy of a video. Named by what came in, so the same video is converted only once. */

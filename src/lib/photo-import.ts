@@ -70,7 +70,9 @@ async function work(job: Job, link: string) {
 
   const { vision } = store.getSettings();
   // Online models cost money, so there the character's page shows the price and waits for a click.
-  if (!isNew || vision.service === "online" || !(await modelStatus(vision)).active) return;
+  if (vision.service === "online" || !(await modelStatus(vision)).active) return;
+  // Someone who already has a written appearance keeps it. New photos only need labels, so stories can use them.
+  if (!isNew) return labelTheRest(characterId);
   await analyzePhotos(characterId, [], "", (text) => (job.text = text), signal);
   labelTheRest(characterId);
 }

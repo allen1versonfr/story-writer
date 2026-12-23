@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, before, test } from "node:test";
 import { cost, dollars, estimate } from "../src/lib/cost.ts";
-import { findRun, runReply, stopWriting, writeNextPart } from "../src/lib/generate.ts";
+import { findRun, rewritePassage, runReply, stopWriting, writeNextPart } from "../src/lib/generate.ts";
 import { changedText, hopefuls } from "../src/lib/learn.ts";
 import { DEFAULT_MODELS } from "../src/lib/models.ts";
 import { nextModel, publicModel } from "../src/lib/settings.ts";
@@ -251,4 +251,21 @@ test("a character for every story is sent without being picked", async () => {
   store.saveCharacter(id, { ...him, everywhere: 0 });
   await writeNextPart(chat, "He opens the door", 500, () => {});
   assert.doesNotMatch(system(), /## Rowan Pike/);
+});
+
+test("a selected passage is rewritten in place, with the space around it kept", async () => {
+  useOllama("writer");
+  const id = newStory();
+  await writeNextPart(id, "", 200, () => {});
+  const [part] = store.getStory(id)!.parts;
+  const text = "He waited.\n\nShe ran. She fell.\n\nNight came.";
+  const { signal } = new AbortController();
+  const passage = await rewritePassage(part.id, text, 10, 32, "Make it shorter", signal);
+  assert.match(passage, /^\n\nThe caf\u00e9 lamp[\s\S]*\S\n\n$/);
+  const asked = (seen.at(-1)!.body.messages as { content: string }[])[0].content;
+  assert.match(asked, /BEFORE THE PASSAGE\n\nHe waited\.\n\n# THE PASSAGE\n\nShe ran\. She fell\.\n\n# AFTER THE PASSAGE\n\nNight came\.[\s\S]*Make it shorter/);
+  assert.equal(store.getPart(part.id)!.text, part.text, "nothing is saved");
+  await assert.rejects(rewritePassage(part.id, text, 10, 12, "x", signal), /Select some text/);
+  await assert.rejects(rewritePassage(part.id, "x".repeat(7000), 0, 7000, "x", signal), /too much/);
+  await assert.rejects(rewritePassage(part.id, text, 0, 10, "x", AbortSignal.abort()));
 });

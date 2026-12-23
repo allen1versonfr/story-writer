@@ -6,7 +6,7 @@ import { usePathname } from "next/navigation";
 const places = [
   { href: "/", label: "Chats", match: /^\/($|stories)/ },
   { href: "/characters", label: "Characters", match: /^\/characters/ },
-  { href: "/vault", label: "Vault", match: /^\/(vault|prompts)/ },
+  { href: "/vault", label: "Vault", match: /^\/(vault|prompts|world)/ },
   { href: "/rules", label: "Rules", match: /^\/rules/ },
   { href: "/settings", label: "Settings", match: /^\/settings/ },
 ];

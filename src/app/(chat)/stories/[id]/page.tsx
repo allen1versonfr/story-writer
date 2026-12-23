@@ -13,7 +13,7 @@ import { isNoting, partsToNote } from "@/lib/memory";
 import { tasteText } from "@/lib/taste";
 import { isVideo } from "@/lib/media";
 import { publicModel } from "@/lib/settings";
-import { getSettings, getStory, getTaste, listCharacters, listPhotos, listPrompts } from "@/lib/store";
+import { getSettings, getStory, getTaste, listCharacters, listFacts, listPhotos, listPrompts } from "@/lib/store";
 
 type Props = { params: Promise<{ id: string }> };
 
@@ -28,7 +28,7 @@ export default async function Page({ params }: Props) {
   if (!chat) notFound();
   const characters = listCharacters();
   const prompts = listPrompts();
-  const cast = castOf(characters, chat.characterIds);
+  const cast = castOf(characters, chat.characterIds, chat.personalities);
   const photos = cast.flatMap((c) => listPhotos(c.id).map(({ id, note, file }) => ({ id, note, characterId: c.id, name: c.name, video: isVideo(file) })));
   const settings = publicModel(getSettings().writing);
   const busy = isWriting(chat.id);
@@ -88,6 +88,7 @@ export default async function Page({ params }: Props) {
         parts={chat.parts}
         memory={{ text: chat.memory, upto: chat.memoryUpto }}
         taste={tasteText(getTaste())}
+        facts={listFacts()}
         savedMessage={chat.draftInstruction}
         savedWords={chat.replyWords}
         spent={chat.spent}

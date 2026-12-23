@@ -1,5 +1,5 @@
 import { castOf } from "./cast.ts";
-import { type Finish, type Message, streamReply } from "./ai.ts";
+import { askOnce, type Finish, type Message, streamReply } from "./ai.ts";
 import { actualCost, estimateTokens, maxReplyTokens } from "./cost.ts";
 import { readyModel } from "./ollama.ts";
 import { learnFrom } from "./learn.ts";
@@ -99,6 +99,36 @@ export async function findPictures(partId: number): Promise<number> {
   });
 }
 
+const LONGEST_PASSAGE = 6000;
+
+/** Writes a selected passage anew, as asked, and returns it with the space around it as it was. Saves nothing. */
+export async function rewritePassage(partId: number, text: string, start: number, end: number, wish: string, gone: AbortSignal): Promise<string> {
+  const part = store.getPart(partId);
+  if (!part) throw new Error("This part no longer exists.");
+  const [, lead, passage, trail] = /^(\s*)([\s\S]*?)(\s*)$/.exec(text.slice(start, end))!;
+  if (!passage) throw new Error("Select some text first.");
+  if (passage.length > LONGEST_PASSAGE) throw new Error("That's too much at once. Select at most about 1,000 words.");
+  await stopNotes();
+  return exclusively(part.storyId, async ({ signal }) => {
+    const settings = await readyModel(store.getSettings().writing);
+    const content = [
+      tasteText(store.getTaste()),
+      `# BEFORE THE PASSAGE\n\n${text.slice(0, start).slice(-2000).trim() || "(The reply starts with the passage.)"}`,
+      `# THE PASSAGE\n\n${passage}`,
+      `# AFTER THE PASSAGE\n\n${text.slice(end).slice(0, 1000).trim() || "(The reply ends with the passage.)"}`,
+      `Rewrite only the passage. What I want: ${wish.trim().slice(0, 600)}\nKeep its events, names, point of view and tense, except where I asked for something else. It has to read on smoothly from the text before it and into the text after it, without repeating either. Reply with the new passage only.`,
+    ]
+      .filter(Boolean)
+      .join("\n\n");
+    const most = estimateTokens(passage) * 3 + 200;
+    if (estimateTokens(content) + most > settings.context) throw new Error("That's too much for this model's memory. Select less.");
+    const reply = await askOnce(settings, { role: "user", content }, most, AbortSignal.any([signal, gone]));
+    store.addCost(partId, reply);
+    if (!reply.text) throw new Error("The AI sent back nothing. Try again.");
+    return lead + reply.text + trail;
+  });
+}
+
 /** Asks for the next part and saves it. Text that arrived before a stop or failure is saved too: it was paid for. */
 export async function writeNextPart(
   storyId: number,
@@ -154,13 +184,14 @@ async function write(
   if (!story) throw new Error("This story no longer exists.");
   const retrying = replaces !== undefined && story.parts.at(-1)?.id === replaces;
   const parts = retrying ? story.parts.slice(0, -1) : story.parts;
-  const cast = castOf(store.listCharacters(), story.characterIds);
+  const cast = castOf(store.listCharacters(), story.characterIds, story.personalities);
   const masterPrompt = store.listPrompts().find((p) => p.id === story.promptId) ?? null;
   const taste = tasteText(store.getTaste());
   const prompt = buildPrompt({
     masterPrompt,
     characters: cast,
     taste,
+    facts: store.listFacts(),
     // Notes that already cover the reply being replaced would give it away.
     memory: retrying && story.memoryUpto >= replaces ? undefined : { text: story.memory, upto: story.memoryUpto },
     parts,

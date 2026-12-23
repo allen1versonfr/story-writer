@@ -5,9 +5,10 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { createChat } from "@/app/actions";
 import { castOf } from "@/lib/cast";
-import type { MasterPrompt, PublicModel, StoryPrompt } from "@/lib/types";
+import type { Fact, MasterPrompt, PublicModel, StoryPrompt } from "@/lib/types";
 import { CastPicker, type Face } from "./CastPicker";
 import { Composer } from "./Composer";
+import { Personalities } from "./Personalities";
 
 type Props = {
   characters: Face[];
@@ -18,21 +19,23 @@ type Props = {
   lastPromptId: number | null;
   words: number;
   taste: string;
+  facts: Fact[];
   settings: PublicModel;
 };
 
-export function NewChat({ characters, vault, vaultId, prompts, lastPromptId, words, taste, settings }: Props) {
+export function NewChat({ characters, vault, vaultId, prompts, lastPromptId, words, taste, facts, settings }: Props) {
   const opening = vault.find((p) => p.id === vaultId);
   const others = characters.filter((c) => !c.everywhere);
   const [cast, setCast] = useState<number[]>(opening ? opening.characterIds : others.length === 1 ? [others[0].id] : []);
   const [promptId, setPromptId] = useState(lastPromptId);
   const router = useRouter();
   const [error, setError] = useState("");
-  const chosen = castOf(characters, cast);
+  const [personalities, setPersonalities] = useState<Record<number, number>>({});
+  const chosen = castOf(characters, cast, personalities);
 
   async function create(message: string) {
     setError("");
-    const result = await createChat(message, cast, promptId).catch(() => null);
+    const result = await createChat(message, cast, promptId, personalities).catch(() => null);
     if (result?.ok) return result.id;
     setError(result?.error ?? "Couldn't reach the app. Check that it's still running, then try again.");
     return null;
@@ -65,6 +68,7 @@ export function NewChat({ characters, vault, vaultId, prompts, lastPromptId, wor
             )}
             <CastPicker characters={characters} cast={cast} onChange={setCast} />
           </fieldset>
+          <Personalities cast={chosen} chosen={personalities} onChange={setPersonalities} />
           <label>
             Master prompt
             <select value={promptId ?? ""} onChange={(e) => setPromptId(Number(e.target.value) || null)}>
@@ -85,6 +89,7 @@ export function NewChat({ characters, vault, vaultId, prompts, lastPromptId, wor
         characters={chosen}
         parts={[]}
         taste={taste}
+        facts={facts}
         savedMessage={opening?.body ?? ""}
         savedWords={words}
         spent={0}

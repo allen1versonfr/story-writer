@@ -1,3 +1,5 @@
+/** Another personality for the same character, picked per chat. */
+export type Alternate = { id: number; name: string; notes: string };
 export type Character = {
   id: number;
   name: string;
@@ -6,11 +8,14 @@ export type Character = {
   appearance: string;
   /** 1 for someone who is in every story without being picked. */
   everywhere: number;
+  alternates: Alternate[];
 };
 /** looks and note come from the vision model and are empty until it has seen the photo. */
 export type Photo = { id: number; characterId: number; file: string; name: string; looks: string; note: string };
 /** A photo shown beside a paragraph, counted from 0. */
 export type Picture = { photoId: number; paragraph: number };
+/** Something about the story's world. keys are the words that bring it up, separated by commas. */
+export type Fact = { id: number; name: string; keys: string; body: string };
 export type MasterPrompt = { id: number; title: string; body: string };
 /** A story opening kept in the vault, with the characters it is for. */
 export type StoryPrompt = { id: number; title: string; body: string; characterIds: number[] };
@@ -31,6 +36,8 @@ export type Story = {
   /** Dollars spent on this story, including parts deleted since. */
   spent: number;
   characterIds: number[];
+  /** The alternate personality picked for a character, by character id. */
+  personalities: Record<number, number>;
   /** Notes on the parts up to and including memoryUpto, sent when those no longer fit. */
   memory: string;
   memoryUpto: number;

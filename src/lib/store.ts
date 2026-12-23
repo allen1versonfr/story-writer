@@ -3,7 +3,7 @@ import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { DEFAULT_MODELS, ONLINE_EXTRAS } from "./models.ts";
 import { NO_TASTE } from "./taste.ts";
-import type { AiSettings, BackupPlan, Character, Found, MasterPrompt, Part, Photo, Picture, Story, StoryPrompt, StorySummary, Taste } from "./types.ts";
+import type { AiSettings, Alternate, BackupPlan, Character, Fact, Found, MasterPrompt, Part, Photo, Picture, Story, StoryPrompt, StorySummary, Taste } from "./types.ts";
 
 const SCHEMA = `
   CREATE TABLE IF NOT EXISTS characters (
@@ -54,6 +54,24 @@ const SCHEMA = `
     character_id INTEGER NOT NULL REFERENCES characters(id) ON DELETE CASCADE,
     PRIMARY KEY (story_id, character_id)
   );
+  CREATE TABLE IF NOT EXISTS personalities (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    character_id INTEGER NOT NULL REFERENCES characters(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    notes TEXT NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS story_personalities (
+    story_id INTEGER NOT NULL REFERENCES stories(id) ON DELETE CASCADE,
+    character_id INTEGER NOT NULL REFERENCES characters(id) ON DELETE CASCADE,
+    personality_id INTEGER NOT NULL REFERENCES personalities(id) ON DELETE CASCADE,
+    PRIMARY KEY (story_id, character_id)
+  );
+  CREATE TABLE IF NOT EXISTS facts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    keys TEXT NOT NULL,
+    body TEXT NOT NULL
+  );
   CREATE TABLE IF NOT EXISTS parts (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     story_id INTEGER NOT NULL REFERENCES stories(id) ON DELETE CASCADE,
@@ -92,6 +110,8 @@ const ADDED_COLUMNS = [
   ["characters", "everywhere", "INTEGER NOT NULL DEFAULT 0"],
   ["photos", "looks", "TEXT NOT NULL DEFAULT ''"],
   ["photos", "note", "TEXT NOT NULL DEFAULT ''"],
+  // From printOf, for spotting copies. Null until it is first needed.
+  ["photos", "print", "TEXT"],
   // The reply as the AI wrote it, kept after an edit until the app has learned from the difference.
   ["parts", "text_before", "TEXT"],
   ["stories", "show_pictures", "INTEGER NOT NULL DEFAULT 1"],
@@ -142,10 +162,31 @@ function transaction<T>(work: () => T): T {
 // node:sqlite rows have no prototype, which React refuses to pass to client components.
 const rows = <T>(found: unknown[]) => found.map((row) => ({ ...(row as T) }));
 
-export const listCharacters = () =>
-  rows<Character>(db().prepare("SELECT id, name, description, personality, appearance, everywhere FROM characters ORDER BY name COLLATE NOCASE, id").all());
+export function listCharacters(): Character[] {
+  const alternates = rows<Alternate & { owner: number }>(db().prepare("SELECT id, character_id AS owner, name, notes FROM personalities ORDER BY id").all());
+  return rows<Omit<Character, "alternates">>(
+    db().prepare("SELECT id, name, description, personality, appearance, everywhere FROM characters ORDER BY name COLLATE NOCASE, id").all(),
+  ).map((c) => ({
+    ...c,
+    alternates: alternates.filter((a) => a.owner === c.id).map(({ id, name, notes }) => ({ id, name, notes })),
+  }));
+}
 
-export function saveCharacter(id: number | null, c: Omit<Character, "id" | "everywhere"> & { everywhere?: number }): number {
+/** Makes these a character's alternate personalities. Ones without an id are new, and ones left out are deleted. */
+export function saveAlternates(characterId: number, alternates: (Omit<Alternate, "id"> & { id: number | null })[]) {
+  transaction(() => {
+    const kept = new Set(alternates.map((a) => a.id));
+    for (const { id } of db().prepare("SELECT id FROM personalities WHERE character_id = ?").all(characterId)) {
+      if (!kept.has(Number(id))) db().prepare("DELETE FROM personalities WHERE id = ?").run(id);
+    }
+    for (const { id, name, notes } of alternates) {
+      if (id === null) db().prepare("INSERT INTO personalities (character_id, name, notes) VALUES (?, ?, ?)").run(characterId, name, notes);
+      else db().prepare("UPDATE personalities SET name = ?, notes = ? WHERE id = ? AND character_id = ?").run(name, notes, id, characterId);
+    }
+  });
+}
+
+export function saveCharacter(id: number | null, c: Omit<Character, "id" | "everywhere" | "alternates"> & { everywhere?: number }): number {
   if (id === null) {
     const added = db()
       .prepare("INSERT INTO characters (name, description, personality, appearance, everywhere) VALUES (?, ?, ?, ?, ?)")
@@ -169,12 +210,18 @@ export const listPhotos = (characterId: number) =>
 export const getPhoto = (id: number) => db().prepare(`${PHOTO} WHERE id = ?`).get(id) as Photo | undefined;
 
 /** Returns false when this character already has the same picture. */
-export function addPhoto(characterId: number, file: string, name: string): boolean {
+export function addPhoto(characterId: number, file: string, name: string, print: string | null = null): boolean {
   const added = db()
-    .prepare("INSERT INTO photos (character_id, file, name) VALUES (?, ?, ?) ON CONFLICT (character_id, file) DO NOTHING")
-    .run(characterId, file, name);
+    .prepare("INSERT INTO photos (character_id, file, name, print) VALUES (?, ?, ?, ?) ON CONFLICT (character_id, file) DO NOTHING")
+    .run(characterId, file, name, print);
   return Number(added.changes) > 0;
 }
+
+/** What each photo of a character looks like, by id. */
+export const listPrints = (characterId: number) =>
+  new Map(db().prepare("SELECT id, print FROM photos WHERE character_id = ? AND print IS NOT NULL").all(characterId).map((row) => [Number(row.id), String(row.print)]));
+
+export const savePrint = (id: number, print: string) => void db().prepare("UPDATE photos SET print = ? WHERE id = ?").run(print, id);
 
 export const labelPhoto = (id: number, looks: string, note: string) =>
   void db().prepare("UPDATE photos SET looks = ?, note = ? WHERE id = ?").run(looks, note, id);
@@ -221,6 +268,19 @@ export function saveStoryPrompt(id: number | null, p: Omit<StoryPrompt, "id">): 
 
 export const deleteStoryPrompt = (id: number) => void db().prepare("DELETE FROM story_prompts WHERE id = ?").run(id);
 
+export const listFacts = () => rows<Fact>(db().prepare("SELECT id, name, keys, body FROM facts ORDER BY name COLLATE NOCASE, id").all());
+
+export function saveFact(id: number | null, f: Omit<Fact, "id">): number {
+  if (id === null) {
+    return Number(db().prepare("INSERT INTO facts (name, keys, body) VALUES (?, ?, ?)").run(f.name, f.keys, f.body).lastInsertRowid);
+  }
+  const changed = db().prepare("UPDATE facts SET name = ?, keys = ?, body = ? WHERE id = ?").run(f.name, f.keys, f.body, id);
+  if (!changed.changes) throw new Error("This world fact no longer exists.");
+  return id;
+}
+
+export const deleteFact = (id: number) => void db().prepare("DELETE FROM facts WHERE id = ?").run(id);
+
 export const listStories = () =>
   rows<StorySummary>(
     db()
@@ -242,9 +302,10 @@ export function getStory(id: number): Story | null {
          show_pictures AS showPictures, memory, memory_upto AS memoryUpto, memory_state AS memoryState
        FROM stories WHERE id = ?`,
     )
-    .get(id) as Omit<Story, "characterIds" | "parts"> | undefined;
+    .get(id) as Omit<Story, "characterIds" | "personalities" | "parts"> | undefined;
   if (!story) return null;
   const characterIds = db().prepare("SELECT character_id AS id FROM story_characters WHERE story_id = ?").all(id);
+  const picked = db().prepare("SELECT character_id AS id, personality_id AS choice FROM story_personalities WHERE story_id = ?").all(id);
   const parts = db()
     .prepare("SELECT id, instruction, text, cost, cost_exact AS costExact FROM parts WHERE story_id = ? ORDER BY id")
     .all(id);
@@ -259,6 +320,7 @@ export function getStory(id: number): Story | null {
   return {
     ...story,
     characterIds: characterIds.map((row) => Number(row.id)),
+    personalities: Object.fromEntries(picked.map((row) => [Number(row.id), Number(row.choice)])),
     parts: rows<Omit<Part, "pictures">>(parts).map((part) => ({
       ...part,
       pictures: pictures
@@ -268,7 +330,7 @@ export function getStory(id: number): Story | null {
   };
 }
 
-export function saveStory(id: number | null, s: Pick<Story, "title" | "promptId" | "characterIds" | "showPictures">): number {
+export function saveStory(id: number | null, s: Pick<Story, "title" | "promptId" | "characterIds" | "showPictures"> & Partial<Pick<Story, "personalities">>): number {
   return transaction(() => {
     let storyId = id;
     if (storyId === null) {
@@ -282,9 +344,15 @@ export function saveStory(id: number | null, s: Pick<Story, "title" | "promptId"
         .run(s.title, s.promptId, s.showPictures, Date.now(), storyId);
       if (!changed.changes) throw new Error("This story no longer exists.");
       db().prepare("DELETE FROM story_characters WHERE story_id = ?").run(storyId);
+      db().prepare("DELETE FROM story_personalities WHERE story_id = ?").run(storyId);
     }
     const link = db().prepare("INSERT INTO story_characters (story_id, character_id) VALUES (?, ?)");
     for (const characterId of new Set(s.characterIds)) link.run(storyId, characterId);
+    // Only a character's own personalities count, and one deleted in the meantime is passed over.
+    const pick = db().prepare(
+      "INSERT INTO story_personalities (story_id, character_id, personality_id) SELECT ?, character_id, id FROM personalities WHERE id = ? AND character_id = ?",
+    );
+    for (const [characterId, choice] of Object.entries(s.personalities ?? {})) pick.run(storyId, choice, Number(characterId));
     return storyId;
   });
 }

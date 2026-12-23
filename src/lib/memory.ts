@@ -79,7 +79,7 @@ export function partsToNote(story: Story): Part[] {
   const { context } = store.getSettings().writing;
   const { room } = buildPrompt({
     masterPrompt: store.listPrompts().find((p) => p.id === story.promptId) ?? null,
-    characters: castOf(store.listCharacters(), story.characterIds),
+    characters: castOf(store.listCharacters(), story.characterIds, story.personalities),
     taste: tasteText(store.getTaste()),
     parts: [],
     instruction: "",

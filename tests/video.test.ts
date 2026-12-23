@@ -82,13 +82,14 @@ test("keeps the first minute, stands sideways clips up, and reads short and WebM
   const plain = clip("plain.mp4", 1, "320x180", "-c:v", "libx264", "-preset", "ultrafast");
   writeFileSync(path.join(dir, "flat.mp4"), plain);
   execFileSync(ffmpeg, ["-v", "error", "-display_rotation", "90", "-i", path.join(dir, "flat.mp4"), "-c", "copy", "-y", path.join(dir, "turned.mp4")]);
-  const files = [
-    clip("long.mp4", 70, "160x90", "-c:v", "libx264", "-preset", "ultrafast"),
-    readFileSync(path.join(dir, "turned.mp4")),
-    clip("blink.webm", 0.1, "160x90", "-c:v", "libvpx", "-c:a", "libvorbis"),
-  ];
-  for (const bytes of files) assert.equal((await addFile(id, "clip", inPieces(bytes))).added, true);
-  const [long, turned, blink] = [...store.listPhotos(id)].sort((a, b) => a.id - b.id);
+  const files = {
+    long: clip("long.mp4", 70, "160x90", "-c:v", "libx264", "-preset", "ultrafast"),
+    turned: readFileSync(path.join(dir, "turned.mp4")),
+    blink: clip("blink.webm", 0.1, "160x90", "-c:v", "libvpx", "-c:a", "libvorbis"),
+  };
+  const results = await Promise.all(Object.entries(files).map(([name, bytes]) => addFile(id, name, inPieces(bytes))));
+  assert.ok(results.every((result) => result.added));
+  const [long, turned, blink] = ["long", "turned", "blink"].map((name) => store.listPhotos(id).find((video) => video.name === name)!);
   assert.match(about(fileOf(long)), /Duration: 00:01:00/);
   assert.match(about(fileOf(turned)), /180x320/);
   assert.equal((await forVision(long, 768)).length, MOMENTS);

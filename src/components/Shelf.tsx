@@ -5,22 +5,30 @@ type Props = {
   base: string;
   newLabel: string;
   empty: string;
-  /** A related list, one tap away. */
-  other?: { href: string; label: string };
+  /** Related lists, one tap away. */
+  others?: { href: string; label: string }[];
   items: { id: number; label: string }[];
   current?: number;
   children: React.ReactNode;
 };
 
 /** A list beside an editor, so switching between saved items takes one click. */
-export function Shelf({ title, base, newLabel, empty, other, items, current, children }: Props) {
+export function Shelf({ title, base, newLabel, empty, others = [], items, current, children }: Props) {
   return (
     <div className="shelf">
       <aside>
         <div className="heading">
           <h1>{title}</h1>
-          {other && <Link href={other.href}>{other.label}</Link>}
         </div>
+        {others.length > 0 && (
+          <div className="others">
+            {others.map((other) => (
+              <Link key={other.href} href={other.href}>
+                {other.label}
+              </Link>
+            ))}
+          </div>
+        )}
         <Link href={base} className="button" aria-current={current === undefined ? "page" : undefined}>
           {newLabel}
         </Link>

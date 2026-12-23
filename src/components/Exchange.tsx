@@ -6,6 +6,7 @@ import { deletePart, keepMessage, updatePart } from "@/app/actions";
 import { dollars } from "@/lib/cost";
 import type { Part } from "@/lib/types";
 import { DeleteButton } from "./DeleteButton";
+import { Rewrite } from "./Rewrite";
 import type { StoryPhoto } from "./StoryPicture";
 import { StoryText } from "./StoryText";
 import { useAction } from "./useAction";
@@ -22,6 +23,7 @@ export function Exchange({ part, number, photos, onRetry }: Props) {
   const [kept, setKept] = useState(false);
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState(part.text);
+  const [rewriting, setRewriting] = useState(false);
   const { busy, error, setError, run } = useAction();
 
   async function findPhotos() {
@@ -46,22 +48,20 @@ export function Exchange({ part, number, photos, onRetry }: Props) {
       <div>
         {editing ? (
           <>
-            <label>
-              Edit this reply
-              <textarea className="prose" rows={16} autoFocus value={text} onChange={(e) => setText(e.target.value)} />
-            </label>
+            <Rewrite partId={part.id} text={text} onChange={setText} onBusy={setRewriting} />
             {error && <p role="alert">{error}</p>}
             <div className="row">
               <button
                 type="button"
                 className="primary"
-                disabled={busy}
+                disabled={busy || rewriting}
                 onClick={() => run(() => updatePart(part.id, text), () => setEditing(false))}
               >
                 {busy ? "Saving" : "Save reply"}
               </button>
               <button
                 type="button"
+                disabled={rewriting}
                 onClick={() => {
                   setError("");
                   setEditing(false);

@@ -10,7 +10,7 @@ export default async function Page() {
   await connection();
   const items = listPrompts().map((item) => ({ id: item.id, label: item.title }));
   return (
-    <Shelf title="Master prompts" base="/prompts" other={{ href: "/vault", label: "Story prompts" }} newLabel="New master prompt" items={items} empty="No master prompts yet. Paste or upload one here.">
+    <Shelf title="Master prompts" base="/prompts" others={[{ href: "/vault", label: "Story prompts" }, { href: "/world", label: "World facts" }]} newLabel="New master prompt" items={items} empty="No master prompts yet. Paste or upload one here.">
       <PromptEditor />
     </Shelf>
   );

@@ -65,3 +65,20 @@ test("a chat is named after its first message, or its cast", () => {
   const long = chatTitle("Mara walks out onto the pier, holding the lantern, while the storm rolls in from the west", []);
   assert.ok(long.length <= 63 && long.startsWith("Mara walks") && /\w\.\.\.$/.test(long), long);
 });
+
+test("world facts are sent only when their words come up, and never move the rules", () => {
+  const facts = [
+    { id: 1, name: "The Ash Guild", keys: "guild, Ash", body: "Smugglers." },
+    { id: 2, name: "Port Verrin", keys: "", body: "Always foggy." },
+    { id: 3, name: "Long", keys: "guild", body: "x ".repeat(5000) },
+  ];
+  const ask = (instruction: string, parts: { instruction: string; text: string }[] = []) =>
+    build({ masterPrompt: { body: "Rules" }, characters: [], facts, parts, instruction, words: 500, context: 8192 });
+  assert.deepEqual(ask("She washes ashes off").factNames, []);
+  assert.deepEqual(ask("The GUILD arrives").factNames, ["The Ash Guild"], "what doesn't fit is left out");
+  const both = ask("Ash waits", [{ instruction: "", text: "They reached port  Verrin." }]);
+  assert.deepEqual(both.factNames, ["The Ash Guild", "Port Verrin"]);
+  assert.match(both.turns.at(-1)!.content, /Always foggy/);
+  assert.equal(both.system, ask("Nothing").system);
+  assert.deepEqual(ask("Go", [{ instruction: "", text: "The guild" }, { instruction: "", text: "a" }, { instruction: "", text: "b" }]).factNames, []);
+});

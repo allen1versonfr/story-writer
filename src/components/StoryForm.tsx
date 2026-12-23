@@ -1,17 +1,21 @@
 "use client";
 
 import Link from "next/link";
+import { useState } from "react";
 import { saveStory } from "@/app/actions";
 import type { Character, MasterPrompt, Story } from "@/lib/types";
 import { EditorForm } from "./EditorForm";
+import { Personalities } from "./Personalities";
 
 type Props = {
-  story: Pick<Story, "id" | "title" | "promptId" | "characterIds" | "showPictures">;
-  characters: Pick<Character, "id" | "name" | "everywhere">[];
+  story: Pick<Story, "id" | "title" | "promptId" | "characterIds" | "personalities" | "showPictures">;
+  characters: Pick<Character, "id" | "name" | "everywhere" | "alternates">[];
   prompts: Pick<MasterPrompt, "id" | "title">[];
 };
 
 export function StoryForm({ story, characters, prompts }: Props) {
+  const [cast, setCast] = useState(story.characterIds);
+  const [chosen, setChosen] = useState(story.personalities);
   return (
     <EditorForm id={story.id} save={saveStory} saveLabel="Save changes" base="/stories">
       <label>
@@ -43,12 +47,14 @@ export function StoryForm({ story, characters, prompts }: Props) {
               name="characterIds"
               value={c.id}
               disabled={c.everywhere === 1}
-              defaultChecked={c.everywhere === 1 || story.characterIds.includes(c.id)}
+              checked={c.everywhere === 1 || cast.includes(c.id)}
+              onChange={(e) => setCast(e.target.checked ? [...cast, c.id] : cast.filter((id) => id !== c.id))}
             />
             {c.name}{c.everywhere === 1 && ", in every story"}
           </label>
         ))}
       </fieldset>
+      <Personalities cast={characters.filter((c) => c.everywhere === 1 || cast.includes(c.id))} chosen={chosen} onChange={setChosen} />
       <label className="check">
         <input type="checkbox" name="showPictures" defaultChecked={story.showPictures === 1} />
         Show character photos and videos in new replies

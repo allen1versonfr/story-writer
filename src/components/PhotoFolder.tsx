@@ -92,7 +92,9 @@ export function PhotoFolder({ characterId, photos, settings, appearance, canUndo
     <section className="photos" aria-labelledby="photos-title">
       <h2 id="photos-title">Photos and videos</h2>
       <p className="muted">
-        Copied into this app, so your originals stay where they are. Videos longer than a minute keep only their first minute. {online && `Analyzing sends smaller copies to ${new URL(settings.baseUrl).host}.`}
+        Copied into this app, so your originals stay where they are. Videos longer than a minute keep only their first minute.{" "}
+        {photos.length > 0 && "To update them, add a newer folder or MEGA link: pictures already here are skipped, even resized or re-saved ones. "}
+        {online && `Analyzing sends smaller copies to ${new URL(settings.baseUrl).host}.`}
       </p>
       <div className="pair">
         <label>

@@ -44,8 +44,10 @@ async function work(job: Job) {
     const content = isVideo(left[0].file) ? inVideo(SCENE_ONLY) : SCENE_ONLY;
     const reply = await askOnce(settings, { role: "user", content, images }, 300, signal, SCENE_SCHEMA);
     const note = readScene(reply.json);
-    if (note) store.labelPhoto(left[0].id, left[0].looks, note);
-    else failed.add(left[0].id);
+    // An analysis may have looked at it in the meantime, and saw more.
+    const now = store.getPhoto(left[0].id);
+    if (note && now) store.labelPhoto(now.id, now.looks, now.note || note);
+    else if (now) failed.add(left[0].id);
   }
   await unloadModels([settings]);
   if (failed.size > 0) throw new Error(`The vision model couldn't label ${failed.size} of them.`);

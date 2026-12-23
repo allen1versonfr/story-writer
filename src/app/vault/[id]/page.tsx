@@ -14,7 +14,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
   if (!prompt) notFound();
   const items = all.map((item) => ({ id: item.id, label: item.title }));
   return (
-    <Shelf title="Story prompts" base="/vault" other={{ href: "/prompts", label: "Master prompts" }} newLabel="New story prompt" items={items} current={id} empty="">
+    <Shelf title="Story prompts" base="/vault" others={[{ href: "/prompts", label: "Master prompts" }, { href: "/world", label: "World facts" }]} newLabel="New story prompt" items={items} current={id} empty="">
       <VaultEditor key={id} prompt={prompt} characters={listFaces()} />
     </Shelf>
   );

@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { deleteCharacter, saveCharacter } from "@/app/actions";
 import type { Character, Photo, PublicModel } from "@/lib/types";
+import { Alternates } from "./Alternates";
 import { DeleteButton } from "./DeleteButton";
 import { EditorForm } from "./EditorForm";
 import { PhotoFolder } from "./PhotoFolder";
@@ -54,6 +55,7 @@ export function CharacterEditor({ character, photos = [], settings, canUndo = fa
           <small>How they talk, what they want, what they avoid.</small>
           <textarea name="personality" rows={6} defaultValue={character?.personality} />
         </label>
+        <Alternates saved={character?.alternates ?? []} />
         <label>
           <span className="check">
             <input type="checkbox" name="everywhere" defaultChecked={character?.everywhere === 1} />

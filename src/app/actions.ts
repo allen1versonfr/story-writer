@@ -35,16 +35,44 @@ function required(value: string, message: string) {
 }
 
 export async function saveCharacter(form: FormData) {
-  return change(() =>
-    store.saveCharacter(optionalId(form, "id"), {
+  return change(() => {
+    const [ids, names, notes] = ["alternateId", "alternateName", "alternateNotes"].map((name) => form.getAll(name).map((value) => String(value).replace(/\r\n/g, "\n").trim()));
+    const alternates = names.map((name, i) => ({
+      id: Number(ids[i]) || null,
+      name: required(name, "Give each alternate personality a name."),
+      notes: required(notes[i], `Write some notes for "${name}".`),
+    }));
+    const id = store.saveCharacter(optionalId(form, "id"), {
       name: required(text(form, "name"), "Give the character a name."),
       description: text(form, "description"),
       personality: text(form, "personality"),
       appearance: text(form, "appearance"),
       everywhere: form.has("everywhere") ? 1 : 0,
+    });
+    store.saveAlternates(id, alternates);
+    return id;
+  });
+}
+
+export async function saveFact(form: FormData) {
+  return change(() =>
+    store.saveFact(optionalId(form, "id"), {
+      name: required(text(form, "name"), "Give the world fact a name."),
+      keys: text(form, "keys"),
+      body: required(text(form, "body"), "Write what the AI should know."),
     }),
   );
 }
+
+export async function deleteFact(id: number) {
+  return change(() => store.deleteFact(id));
+}
+
+/** The selects from Personalities, by character id. */
+const personalitiesIn = (form: FormData) =>
+  Object.fromEntries(
+    [...form.entries()].filter(([name, value]) => name.startsWith("personality-") && value).map(([name, value]) => [name.slice(12), Number(value)]),
+  );
 
 export async function savePrompt(form: FormData) {
   return change(() =>
@@ -87,16 +115,17 @@ export async function saveStory(form: FormData) {
       title: required(text(form, "title"), "Give the chat a title."),
       promptId: optionalId(form, "promptId"),
       characterIds: form.getAll("characterIds").map(Number),
+      personalities: personalitiesIn(form),
       showPictures: form.has("showPictures") ? 1 : 0,
     }),
   );
 }
 
 /** Starts a chat named after its first message. */
-export async function createChat(message: string, characterIds: number[], promptId: number | null) {
+export async function createChat(message: string, characterIds: number[], promptId: number | null, personalities: Record<number, number>) {
   return change(() => {
     const names = castOf(store.listCharacters(), characterIds).map((c) => c.name);
-    return store.saveStory(null, { title: chatTitle(message, names), promptId, characterIds, showPictures: 1 });
+    return store.saveStory(null, { title: chatTitle(message, names), promptId, characterIds, personalities, showPictures: 1 });
   });
 }
 
