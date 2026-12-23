@@ -59,7 +59,7 @@ export const lookAt = (rules = "") => asked(LOOK, { ...LOOKS, ...SCENE }, rules)
 export const settleOn = (rules = "") => asked(MERGE, LOOKS, rules);
 
 /** Models say these about what they can't see, instead of leaving it out. */
-const UNSEEN = /\b(indeterminate|undetermined|not (discernible|visible|depicted|shown|specified|clear|described|mentioned|stated)|no .*(visible|depicted|discernible|shown))\b/i;
+const UNSEEN = /\b(indeterminate|undetermined|indiscernible|(not|cannot|can't|can’t|unable to|impossible to|hard to|difficult to) (be |easily |clearly |fully )*(discern(ible|ed)?|determined?|visible|seen?|tell|told|depicted|shown|specified|clear|described|mentioned|stated|judged?|assess(ed)?|identif(y|ied))|no .*(visible|depicted|discernible|shown))\b/i;
 const EMPTY = /^(none|no|n\/?a|null|unknown|unclear|empty|not (visible|specified|clear|applicable|sure))\b/i;
 
 function filled(reply: unknown, fields: Fields): [string, string][] {

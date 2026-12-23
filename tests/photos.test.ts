@@ -249,6 +249,10 @@ test("removing photos or a character removes the files", async () => {
 });
 
 test("what the vision model couldn't see is left out of a description", () => {
+  for (const age of ["apparent age cannot be determined", "can't be determined", "unable to tell", "Not clearly visible", "hard to judge from a drawing"])
+    assert.equal(readLooks({ age, hair: "red" }), "Hair: red", age);
+  const kept = "early thirties, not tall, clear grey eyes, hard to miss";
+  assert.equal(readLooks({ age: kept }), `Age: ${kept}`);
   assert.equal(readLooks({ age: "indeterminate", build: "Overall build not discernible", eyes: "green, round; no brows or lashes depicted", hair: "red braid.", extra: "like a fox, height is not described" }), "Hair: red braid\nEyes: green, round\nExtra: like a fox");
 });
 

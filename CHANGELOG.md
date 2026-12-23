@@ -2,6 +2,11 @@
 
 Each version's section becomes its release notes on GitHub and in **Settings > Updates**.
 
+## [0.9.2] - 2026-12-23
+
+### Fixed
+- Appearances written from photos no longer include lines such as "Age: apparent age cannot be determined".
+
 ## [0.9.1] - 2026-12-22
 
 ### Added
