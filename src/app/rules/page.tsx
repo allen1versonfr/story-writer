@@ -24,8 +24,7 @@ export default async function Page() {
           What to include in descriptions
           <small>
             One thing per line, such as hair length. Each gets its own line in descriptions made from photos, and sizes are the
-            AI&apos;s best guess. For a character you already have, press Update description on their page. Chest, hip and bottom
-            sizes are never guessed from photos: type those into the character&apos;s appearance yourself.
+            AI&apos;s best guess. For a character you already have, press Update description on their page.
           </small>
           <textarea name="looks" rows={5} maxLength={1500} defaultValue={looks} placeholder={"Hair length\nFinger length\nHeight in feet\nWhich animal they remind you of"} />
         </label>

@@ -257,27 +257,17 @@ test("what the vision model couldn't see is left out of a description", () => {
   assert.equal(readLooks({ age: "indeterminate", build: "Overall build not discernible", eyes: "green, round; no brows or lashes depicted", hair: "red braid." }), "Hair: red braid\nEyes: green, round");
 });
 
-test("each request gets a required answer of its own, and the limits still come last", () => {
+test("each request gets a required answer of its own, and the age limit comes last", () => {
   const rules = "Hair length\n- finger length, shoe size\nguess in measurements the size of her hair\nBust size\nhair length";
-  assert.deepEqual(requestsIn(rules).refused, ["Bust size"]);
   for (const ask of [lookAt, settleOn]) {
     assert.doesNotMatch(ask("  ").question, /best guess/);
     const { question, schema } = ask(rules);
-    assert.deepEqual(schema.required.filter((key) => key.startsWith("asked")), ["asked_1_hair_length", "asked_2_finger_length", "asked_3_shoe_size", "asked_4"]);
-    assert.ok(question.indexOf("best guess") < question.indexOf("Whatever is asked above"));
-    assert.doesNotMatch(question, /bust/i);
+    assert.deepEqual(schema.required.filter((key) => key.startsWith("asked")), ["asked_1_hair_length", "asked_2_finger_length", "asked_3_shoe_size", "asked_4", "asked_5_bust_size"]);
+    assert.ok(question.indexOf("best guess") < question.indexOf("looks under 18"));
   }
-  const reply = { hair: "red", asked_1_hair_length: "about 20 inches (50 cm), down to the hips", asked_2_finger_length: "Finger length: about 3 inches", asked_3_shoe_size: "cannot be determined", asked_4: "hair volume: 4 inches wide" };
-  assert.equal(readLooks(reply, rules), "Hair: red\nHair length: about 20 inches (50 cm), down to the hips\nFinger length: about 3 inches\nHair volume: 4 inches wide");
+  const reply = { hair: "red", asked_1_hair_length: "about 20 inches (50 cm), down to the hips", asked_2_finger_length: "Finger length: about 3 inches", asked_3_shoe_size: "cannot be determined", asked_4: "hair volume: 4 inches wide", asked_5_bust_size: "34 inches (86 cm)" };
+  assert.equal(readLooks(reply, rules), "Hair: red\nHair length: about 20 inches (50 cm), down to the hips\nFinger length: about 3 inches\nHair volume: 4 inches wide\nBust size: 34 inches (86 cm)");
   assert.deepEqual(unanswered(reply, rules), ["shoe size"]);
-  assert.deepEqual(requestsIn("Hair length\nHow tall they are\nEye shape").wanted.map((r) => r.size), [true, true, false]);
+  assert.deepEqual(requestsIn("Hair length\nHow tall they are\nEye shape").map((r) => r.size), [true, true, false]);
   assert.equal(readLooks({ asked_1: "a calm cat" }, "Which animal they remind you of"), "Which animal they remind you of: a calm cat");
-  assert.equal(readLooks({ asked_1_measurements: "height 5 ft 6, bust 34 inches" }, "Measurements"), "Measurements: height 5 ft 6");
-});
-
-test("only private sizes are refused, not words that look like them", () => {
-  const fine = ["Hip-length hair or shorter", "Bottom lip fullness", "Chest hair", "Chestnut tones in the hair", "Shoulder width", "Height", "Waist", "Assess their posture"];
-  assert.deepEqual(requestsIn(fine.join("\n")).refused, []);
-  const not = ["ass size", "How big her boobs are", "hips", "Chest measurement"];
-  assert.deepEqual(requestsIn(not.join("\n")).refused, not);
 });

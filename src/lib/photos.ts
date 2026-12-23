@@ -152,7 +152,7 @@ export function removeCharacter(id: number) {
   rmSync(folder(id), { recursive: true, force: true });
 }
 
-export type Analysis = { cost: number; costExact: number; photos: number; looked: number; /** Requests from the Rules page that are missing from the appearance, and why. */ unanswered: string[]; refused: string[] };
+export type Analysis = { cost: number; costExact: number; photos: number; looked: number; /** Requests from the Rules page that are missing from the appearance. */ unanswered: string[] };
 
 /**
  * Has the vision model look at each photo, then writes the character's appearance from what it saw. Without ids it
@@ -172,7 +172,7 @@ export async function analyzePhotos(
   const settings = await readyModel(store.getSettings().vision);
   const rules = store.getTaste().looks;
   const [looking, settling] = [lookAt(rules), settleOn(rules)];
-  const { wanted, refused } = requestsIn(rules);
+  const wanted = requestsIn(rules);
   // Each request takes a line in every answer.
   const longest = 700 + wanted.length * 50;
   const describing = pickPhotos(photos);
@@ -181,7 +181,7 @@ export async function analyzePhotos(
   // Free models label the rest of a big folder in the background afterwards. Paid ones do it here, at the price shown.
   const alsoLook = ids.length > 0 || settings.service === "online" ? later.filter((photo) => ids.length > 0 || !photo.note) : [];
   const total = [...describing.filter(isNew), ...alsoLook].length;
-  const result: Analysis = { cost: 0, costExact: 1, photos: describing.length, looked: 0, unanswered: [], refused };
+  const result: Analysis = { cost: 0, costExact: 1, photos: describing.length, looked: 0, unanswered: [] };
 
   async function ask(content: string, schema: object, images?: string[]) {
     const message: Message = { role: "user", content, ...(images && { images }) };

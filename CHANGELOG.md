@@ -2,6 +2,12 @@
 
 Each version's section becomes its release notes on GitHub and in **Settings > Updates**.
 
+## [0.10.2] - 2026-12-23
+
+### Changed
+- **Rules > What to include in descriptions** no longer skips any body measurements. The photo model is only told to leave out
+  chest, hip and bottom sizes for a character who looks under 18.
+
 ## [0.10.1] - 2026-12-23
 
 ### Changed

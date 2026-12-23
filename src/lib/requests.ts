@@ -3,8 +3,6 @@ export type Request = { key: string; name: string; text: string; size: boolean }
 
 const MOST = 20;
 
-
-
 const SIZE = /\b(lengths?|sizes?|heights?|widths?|weights?|depths?|thickness|diameter|circumference|measure\w*|inch(es)?|feet|foot size|cm|centimet(er|re)s?|how (long|tall|big|wide|thick|heavy|high|small|short))\b/i;
 
 const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
@@ -19,18 +17,13 @@ function split(rules: string): string[] {
   });
 }
 
-/** What the box asks for, and what of it the app won't guess from photos. */
-export function requestsIn(rules = ""): { wanted: Request[]; refused: string[] } {
+/** What the box asks for. */
+export function requestsIn(rules = ""): Request[] {
   const all = [...new Map(split(rules).map((text) => [text.toLowerCase(), text])).values()];
-  const refused = all.filter((text) => PRIVATE.test(text));
-  const wanted = all.filter((text) => !PRIVATE.test(text)).slice(0, MOST).map((text, i) => {
+  return all.slice(0, MOST).map((text, i) => {
     // A long line is an instruction, so the model names the answer itself.
     const name = wordsIn(text) <= 4 ? capital(text.replace(/[.:]+$/, "")) : "";
     const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
     return { key: `asked_${i + 1}${slug && `_${slug}`}`, name, text, size: SIZE.test(text) };
   });
-  return { wanted, refused };
 }
-
-/** Drops a size that was given without being asked for, but not "hair down to her hips". */
-export const decent = (text: string) => !(PRIVATE.test(text) && /\d|\b(size|large|big|small|full|ample|flat|curvy)\b/i.test(text));

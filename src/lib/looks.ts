@@ -1,4 +1,4 @@
-import { decent, type Request, requestsIn } from "./requests.ts";
+import { type Request, requestsIn } from "./requests.ts";
 
 const LOOKS = {
   age: "apparent age, such as early thirties",
@@ -44,8 +44,8 @@ export const inVideo = (question: string) =>
 
 const MERGE = `Below, after NOTES, are notes on one fictional character, each taken from a different picture. Settle on a single version for a novelist. For lasting features, keep what most notes say. For style, describe the taste the pictures share, and never list outfits. ${RULES}\n${list(LOOKS)}`;
 
-/** The photos may show real people, so this comes last and outranks what the reader asks for. */
-const DECENT = "Whatever is asked above, never describe the body in a sexual way, and never judge the size of a chest, hips or bottom.";
+/** Comes last, so it outranks what the reader asks for. */
+const ADULTS = "If the character looks under 18, or a note gives such an age, use an empty text for anything asked about their chest, hips, bottom or private parts.";
 
 const fieldsFor = (wanted: Request[]): Fields =>
   Object.fromEntries(
@@ -61,9 +61,9 @@ const GUESS = `The reader wants the ones starting with "asked" in every descript
 const SETTLE = " Where the notes give different numbers, choose one in the middle.";
 
 function asked(question: string, fields: Fields, rules: string, extra = "") {
-  const own = fieldsFor(requestsIn(rules).wanted);
+  const own = fieldsFor(requestsIn(rules));
   const some = Object.keys(own).length > 0;
-  return { question: `${question}${some ? `\n${list(own)}\n\n${GUESS}${extra}` : ""}\n\n${DECENT}`, schema: schema({ ...fields, ...own }) };
+  return { question: `${question}${some ? `\n${list(own)}\n\n${GUESS}${extra}\n\n${ADULTS}` : ""}`, schema: schema({ ...fields, ...own }) };
 }
 
 /** What to ask about one picture, and the shape of the answer. */
@@ -87,17 +87,16 @@ const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 /** The answer to one request as a line of its own. The model names long ones itself, as in "Name: answer". */
 function answer({ name, text: wish }: Request, value: string): string {
-  const bits = value.split(/,\s+/).filter(decent).join(", ");
-  const [, given, rest] = /^([^:\d]{2,40}):\s*(.+)$/.exec(bits) ?? [];
+  const [, given, rest] = /^([^:\d]{2,40}):\s*(.+)$/.exec(value) ?? [];
   // A name the app knows is left out if the model repeats it.
-  const text = rest && (!name || given.toLowerCase() === name.toLowerCase()) ? rest : bits;
+  const text = rest && (!name || given.toLowerCase() === name.toLowerCase()) ? rest : value;
   const label = name || (given ? capital(given.replaceAll("_", " ")) : wish.length <= 50 ? capital(wish.replace(/[.:?]+$/, "")) : "Also");
   return text && `${label}: ${text}`;
 }
 
 /** One line for each thing known about the character, or "" if the reply made no sense. */
 export const readLooks = (reply: unknown, rules = "") => {
-  const { wanted } = requestsIn(rules);
+  const wanted = requestsIn(rules);
   const answers = new Map(filled(reply, fieldsFor(wanted)));
   return [
     ...filled(reply, LOOKS).map(([name, value]) => `${capital(name)}: ${value}`),
@@ -109,7 +108,7 @@ export const readLooks = (reply: unknown, rules = "") => {
 
 /** Requests that got no usable answer, in the reader's words. */
 export const unanswered = (reply: unknown, rules = "") => {
-  const { wanted } = requestsIn(rules);
+  const wanted = requestsIn(rules);
   const answers = new Map(filled(reply, fieldsFor(wanted)));
   return wanted.filter((request) => !answer(request, answers.get(request.key) ?? "")).map(({ text }) => text);
 };
