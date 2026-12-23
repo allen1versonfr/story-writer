@@ -134,8 +134,9 @@ progress { width: 100%; height: 0.6rem; accent-color: var(--lamp); }
 .prose > p + p, .prose > p + figure + p { margin-top: 1em; }
 .prose figure { float: right; clear: right; width: 15rem; margin: 0.4rem 0 1rem 1.5rem; }
 .prose figure.choosing { float: none; width: 100%; margin: 1rem 0; }
-.prose figure.choosing > a { display: block; width: 13rem; }
-.prose figure img { display: block; width: 100%; border-radius: 4px; }
+.prose figure.choosing > :is(a, video) { display: block; width: 13rem; }
+.prose figure :is(img, video) { display: block; width: 100%; border-radius: 4px; }
+.prose figure video { width: auto; max-width: 100%; max-height: 70dvh; }
 .prose figcaption { min-height: 44px; gap: 0 1.25rem; font: 1rem/1.5 "Segoe UI", system-ui, sans-serif; }
 .prose figure ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(6rem, 1fr)); gap: 0.75rem; }
 .prose figure li button { padding: 0; width: 100%; }

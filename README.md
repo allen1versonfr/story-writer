@@ -34,6 +34,9 @@ billed by that service; the app shows an estimate first and the actual cost afte
 3. In **Chats**, pick who is in it and type. Say what happens next, or ask something about the story. **Carry on** with
    an empty box continues it. Each chat keeps its own characters, master prompt and history.
 
+Short videos work the same way, from files or MEGA. They are converted to MP4 with [ffmpeg](https://ffmpeg.org), which comes
+with the app, and only the first minute is kept. The vision model sees four moments of each. In a story they play when pressed.
+
 Once a reply is written, the app picks up to two photos that fit the scene and sets them beside the right paragraph. It
 shows none when nothing fits, and only uses photos with a label: a character's page can label the rest in the background.
 You can swap or remove any picture, or turn them off for one chat in **Chat settings**.

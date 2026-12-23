@@ -15,6 +15,9 @@ cpSync(".next/static", path.join(out, ".next/static"), { recursive: true });
 const sharpFiles = "node_modules/@img/sharp-win32-x64";
 cpSync(sharpFiles, path.join(out, sharpFiles), { recursive: true });
 
+// The video converter is a program that Next.js doesn't know about.
+cpSync("node_modules/ffmpeg-static", path.join(out, "node_modules/ffmpeg-static"), { recursive: true });
+
 // Next.js links renamed packages by absolute path, which only works on this computer. Use a small real module instead.
 const aliases = path.join(out, ".next/node_modules");
 for (const alias of readdirSync(aliases)) {

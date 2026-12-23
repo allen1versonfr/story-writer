@@ -8,7 +8,7 @@ import type { BackupState } from "./types.ts";
 const KEEP = 10;
 const DAY = 24 * 3600_000;
 const NAME = /^stories-(\d{4}-\d{2}-\d{2})-(\d{2})(\d{2})(\d{2})\.db$/;
-const PHOTO = /^[0-9a-f]{64}\.(jpeg|png|webp|gif)$/;
+const PHOTO = /^[0-9a-f]{64}\.(jpeg|png|webp|gif|mp4)$/;
 
 // Next.js can load this module more than once, so the backup in progress lives on globalThis.
 const shared = globalThis as typeof globalThis & { storyBackup?: Promise<unknown> };

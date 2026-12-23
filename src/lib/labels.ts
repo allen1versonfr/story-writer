@@ -1,8 +1,9 @@
 import { askOnce } from "./ai.ts";
 import { lastWriting } from "./generate.ts";
-import { readScene, SCENE_ONLY, SCENE_SCHEMA } from "./looks.ts";
+import { isVideo } from "./media.ts";
+import { inVideo, readScene, SCENE_ONLY, SCENE_SCHEMA } from "./looks.ts";
 import { readyModel, unloadModels } from "./ollama.ts";
-import { shrink } from "./photos.ts";
+import { forVision } from "./photos.ts";
 import * as store from "./store.ts";
 import type { LabelState } from "./types.ts";
 
@@ -39,14 +40,15 @@ async function work(job: Job) {
     const left = next(job.characterId).filter((photo) => !failed.has(photo.id));
     if (left.length === 0) break;
     job.text = `Labeling photos, ${left.length} to go`;
-    const image = (await shrink(left[0], 640)).toString("base64");
-    const reply = await askOnce(settings, { role: "user", content: SCENE_ONLY, images: [image] }, 300, signal, SCENE_SCHEMA);
+    const images = await forVision(left[0], 640);
+    const content = isVideo(left[0].file) ? inVideo(SCENE_ONLY) : SCENE_ONLY;
+    const reply = await askOnce(settings, { role: "user", content, images }, 300, signal, SCENE_SCHEMA);
     const note = readScene(reply.json);
     if (note) store.labelPhoto(left[0].id, left[0].looks, note);
     else failed.add(left[0].id);
   }
   await unloadModels([settings]);
-  if (failed.size > 0) throw new Error(`The vision model couldn't label ${failed.size} of the photos.`);
+  if (failed.size > 0) throw new Error(`The vision model couldn't label ${failed.size} of them.`);
 }
 
 /** Labels the photos that have none, in the background. Closing the page or locking a phone doesn't stop it. */

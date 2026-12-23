@@ -34,6 +34,10 @@ export const LOOK_SCHEMA = schema({ ...LOOKS, ...SCENE });
 export const SCENE_ONLY = `This picture shows a fictional character. Label it, so it can be matched to scenes of a story. ${RULES}\n${list(SCENE)}`;
 export const SCENE_SCHEMA = schema(SCENE);
 
+/** The same question about a video, shown as several pictures. */
+export const inVideo = (question: string) =>
+  question.replace("This picture shows", "These pictures are moments of one short video, in order. It shows").replace(" Label it,", " Label the video as a whole, saying what happens in it under doing,");
+
 export const MERGE = `Below are notes on one fictional character, each taken from a different picture. Settle on a single version for a novelist. For lasting features, keep what most notes say. For style, describe the taste the pictures share, and never list outfits. ${RULES}\n${list(LOOKS)}`;
 export const MERGE_SCHEMA = schema(LOOKS);
 

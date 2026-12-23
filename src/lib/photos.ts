@@ -1,29 +1,34 @@
-import { createHash } from "node:crypto";
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { readFile } from "node:fs/promises";
+import { createHash, randomUUID } from "node:crypto";
+import { createWriteStream, existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { open, readFile } from "node:fs/promises";
 import path from "node:path";
+import { Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";
 import sharp from "sharp";
 import { askOnce, type Message } from "./ai.ts";
 import { MAX_DESCRIBED } from "./cost.ts";
-import { LOOK, LOOK_SCHEMA, MERGE, MERGE_SCHEMA, readLooks, readScene } from "./looks.ts";
+import { isVideo, LARGEST_PHOTO, LARGEST_VIDEO, MOMENTS } from "./media.ts";
+import { inVideo, LOOK, LOOK_SCHEMA, MERGE, MERGE_SCHEMA, readLooks, readScene } from "./looks.ts";
 import { readyModel, unloadModels } from "./ollama.ts";
 import * as store from "./store.ts";
 import type { Photo } from "./types.ts";
+import { convert, startsLikeVideo, stills } from "./video.ts";
 
 export const MIME: Record<string, string> = {
   jpeg: "image/jpeg",
   png: "image/png",
   webp: "image/webp",
   gif: "image/gif",
+  mp4: "video/mp4",
 };
 
 const folder = (characterId: number) => path.join(store.dataDir(), "photos", String(characterId));
-const fileOf = (photo: Photo) => path.join(folder(photo.characterId), photo.file);
+export const fileOf = (photo: Photo) => path.join(folder(photo.characterId), photo.file);
 
 /** Keeps the original file. Named by its contents, so adding the same folder twice makes no duplicates. */
 export async function addPhoto(characterId: number, name: string, bytes: Buffer): Promise<boolean> {
   const format = await sharp(bytes).metadata().then((m) => m.format, () => undefined);
-  if (!format || !(format in MIME)) throw new Error("Not a JPG, PNG, WebP or GIF picture.");
+  if (!format || !(format in MIME)) throw new Error("Not a JPG, PNG, WebP or GIF picture, or a video.");
   if (!store.listCharacters().some((c) => c.id === characterId)) throw new Error("This character no longer exists.");
   const file = `${createHash("sha256").update(bytes).digest("hex")}.${format}`;
   mkdirSync(folder(characterId), { recursive: true });
@@ -31,16 +36,83 @@ export async function addPhoto(characterId: number, name: string, bytes: Buffer)
   return store.addPhoto(characterId, file, name.slice(0, 200));
 }
 
+/** Keeps a converted copy of a video. Named by what came in, so the same video is converted only once. */
+async function addVideo(characterId: number, name: string, source: string, hash: string, signal?: AbortSignal): Promise<boolean> {
+  if (!store.listCharacters().some((c) => c.id === characterId)) throw new Error("This character no longer exists.");
+  const file = `${hash}.mp4`;
+  if (store.listPhotos(characterId).some((photo) => photo.file === file)) return false;
+  mkdirSync(folder(characterId), { recursive: true });
+  const target = path.join(folder(characterId), file);
+  const draft = `${source}.mp4`;
+  try {
+    await convert(source, draft, signal);
+    const [still] = await stills(draft, 1);
+    writeFileSync(stillOf(target), still);
+    renameSync(draft, target);
+  } finally {
+    rmSync(draft, { force: true });
+  }
+  return store.addPhoto(characterId, file, name.slice(0, 200));
+}
+
+/** Takes in a photo or video of any size without holding a big one in memory. Its contents decide which it is. */
+export async function addFile(characterId: number, name: string, bytes: AsyncIterable<Uint8Array>, signal?: AbortSignal) {
+  const waiting = path.join(store.dataDir(), "incoming");
+  mkdirSync(waiting, { recursive: true });
+  const file = path.join(waiting, randomUUID());
+  const hash = createHash("sha256");
+  let size = 0;
+  try {
+    const measured = Readable.from(
+      (async function* () {
+        for await (const chunk of bytes) {
+          size += chunk.length;
+          if (size > LARGEST_VIDEO) throw new Error("Larger than 400 MB.");
+          hash.update(chunk);
+          yield chunk;
+        }
+      })(),
+    );
+    await pipeline(measured, createWriteStream(file), { signal });
+    const start = await open(file);
+    const { buffer } = await start.read(Buffer.alloc(16), 0, 16, 0).finally(() => start.close());
+    if (startsLikeVideo(buffer)) return { video: true, added: await addVideo(characterId, name, file, hash.digest("hex"), signal) };
+    if (size > LARGEST_PHOTO) throw new Error("Larger than 40 MB.");
+    return { video: false, added: await addPhoto(characterId, name, await readFile(file)) };
+  } finally {
+    rmSync(file, { force: true });
+  }
+}
+
+const stillOf = (file: string) => `${file}.jpg`;
+
+/** The picture itself, or the one that stands for a video. Restored backups come without those, so it can be made again. */
+async function picture(photo: Photo): Promise<Buffer> {
+  if (!isVideo(photo.file)) return readPhoto(photo);
+  const still = stillOf(fileOf(photo));
+  if (!existsSync(still)) writeFileSync(still, (await stills(fileOf(photo), 1))[0]);
+  return readFile(still);
+}
+
 export const readPhoto = (photo: Photo) => readFile(fileOf(photo));
 
 /** A smaller, upright JPEG. xAI takes only JPG and PNG, and re-encoding drops location data. */
-export const shrink = async (photo: Photo, side: number) =>
-  sharp(await readPhoto(photo))
+const small = (bytes: Buffer, side: number) =>
+  sharp(bytes)
     .rotate()
     .resize(side, side, { fit: "inside", withoutEnlargement: true })
     .flatten({ background: "#ffffff" })
     .jpeg({ quality: 85 })
     .toBuffer();
+
+export const shrink = async (photo: Photo, side: number) => small(await picture(photo), side);
+
+/** What the vision model is shown: the photo, or a few moments of a video. */
+export async function forVision(photo: Photo, side: number): Promise<string[]> {
+  if (!isVideo(photo.file)) return [(await shrink(photo, side)).toString("base64")];
+  const moments = await stills(fileOf(photo), MOMENTS);
+  return Promise.all(moments.map(async (bytes) => (await small(bytes, 512)).toString("base64")));
+}
 
 export function removePhotos(ids: number[]) {
   for (const id of ids) {
@@ -48,6 +120,7 @@ export function removePhotos(ids: number[]) {
     if (!photo) continue;
     store.deletePhoto(id);
     rmSync(fileOf(photo), { force: true });
+    rmSync(stillOf(fileOf(photo)), { force: true });
   }
 }
 
@@ -86,8 +159,8 @@ export async function analyzePhotos(
   const total = [...describing.filter(isNew), ...alsoLook].length;
   const result: Analysis = { cost: 0, costExact: 1, photos: describing.length, looked: 0 };
 
-  async function ask(content: string, schema: object, image?: string) {
-    const message: Message = { role: "user", content, ...(image && { images: [image] }) };
+  async function ask(content: string, schema: object, images?: string[]) {
+    const message: Message = { role: "user", content, ...(images && { images }) };
     const reply = await askOnce(settings, message, 700, signal, schema);
     result.cost += reply.cost;
     result.costExact = Math.min(result.costExact, reply.costExact);
@@ -97,8 +170,9 @@ export async function analyzePhotos(
 
   async function look(photo: Photo): Promise<string> {
     if (!isNew(photo)) return photo.looks;
-    onProgress(`Looking at photo ${++result.looked} of ${total}`);
-    const { text, json } = await ask(LOOK, LOOK_SCHEMA, (await shrink(photo, 768)).toString("base64"));
+    const video = isVideo(photo.file);
+    onProgress(`Looking at ${video ? "video" : "photo"} ${++result.looked} of ${total}`);
+    const { text, json } = await ask(video ? inVideo(LOOK) : LOOK, LOOK_SCHEMA, await forVision(photo, 768));
     const seen = readLooks(json) || text;
     // Saved at once, so stopping halfway loses nothing.
     store.labelPhoto(photo.id, seen, readScene(json) || seen.slice(0, 300));

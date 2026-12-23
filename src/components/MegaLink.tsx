@@ -56,7 +56,7 @@ export function MegaLink({ characterId }: { characterId?: number }) {
     <form className="mega" onSubmit={send}>
       <label>
         {characterId === undefined ? "Or paste a MEGA link" : "Add from a MEGA link"}
-        <small>Your computer downloads the photos, so this works from your phone too.</small>
+        <small>Your computer downloads the photos and videos, so this works from your phone too.</small>
         <input
           value={link}
           onChange={(e) => setLink(e.target.value)}
@@ -71,7 +71,7 @@ export function MegaLink({ characterId }: { characterId?: number }) {
       </label>
       <div className="row">
         <button type="submit" disabled={running}>
-          {characterId === undefined ? "Make a character from the link" : "Add photos from the link"}
+          {characterId === undefined ? "Make a character from the link" : "Add from the link"}
         </button>
         {running && mine && (
           <button type="button" onClick={() => void fetch("/api/mega", { method: "DELETE" }).then(check, () => setError(LOST))}>
@@ -89,7 +89,7 @@ export function MegaLink({ characterId }: { characterId?: number }) {
           )}
         </>
       )}
-      {running && !mine && <p className="muted">Photos from another link are being added right now.</p>}
+      {running && !mine && <p className="muted">Files from another link are being added right now.</p>}
       {error && <p role="alert">{error}</p>}
     </form>
   );

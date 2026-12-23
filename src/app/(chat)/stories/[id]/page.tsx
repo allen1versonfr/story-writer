@@ -11,6 +11,7 @@ import { plainTitle } from "@/lib/chat-title";
 import { isWriting } from "@/lib/generate";
 import { isNoting, partsToNote } from "@/lib/memory";
 import { tasteText } from "@/lib/taste";
+import { isVideo } from "@/lib/media";
 import { publicModel } from "@/lib/settings";
 import { getSettings, getStory, getTaste, listCharacters, listPhotos, listPrompts } from "@/lib/store";
 
@@ -28,7 +29,7 @@ export default async function Page({ params }: Props) {
   const characters = listCharacters();
   const prompts = listPrompts();
   const cast = castOf(characters, chat.characterIds);
-  const photos = cast.flatMap((c) => listPhotos(c.id).map(({ id, note }) => ({ id, note, characterId: c.id, name: c.name })));
+  const photos = cast.flatMap((c) => listPhotos(c.id).map(({ id, note, file }) => ({ id, note, characterId: c.id, name: c.name, video: isVideo(file) })));
   const settings = publicModel(getSettings().writing);
   const busy = isWriting(chat.id);
   return (

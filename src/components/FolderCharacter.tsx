@@ -8,7 +8,7 @@ import type { AnalyzeEvent } from "@/app/api/analyze/route";
 import { nameFromFolder } from "@/lib/folder-name";
 import { MegaLink } from "./MegaLink";
 import { postLines } from "./postLines";
-import { isPicture, uploadPhotos } from "./uploadPhotos";
+import { isUsable, uploadPhotos } from "./uploadPhotos";
 import { fetchModelStatus } from "./useModelStatus";
 
 /** Turns a folder of photos into a finished character: named, filled with photos and described. */
@@ -22,7 +22,7 @@ export function FolderCharacter({ online }: { online: boolean }) {
   async function build(files: File[]) {
     setError("");
     setMade(null);
-    if (!files.some(isPicture)) return setError("That folder has no pictures in it.");
+    if (!files.some(isUsable)) return setError("That folder has no pictures or videos in it.");
     const folder = files[0].webkitRelativePath.split("/")[0];
     const name = nameFromFolder(folder);
     setBusy(`Creating ${name}`);
@@ -77,14 +77,14 @@ export function FolderCharacter({ online }: { online: boolean }) {
 
   return (
     <section className="from-folder" aria-labelledby="folder-title">
-      <h2 id="folder-title">Make a character from photos</h2>
+      <h2 id="folder-title">Make a character from photos and videos</h2>
       <label>
-        Folder of one character&apos;s photos
+        Folder of one character&apos;s photos and short videos
         <small>
           The folder&apos;s name becomes the character&apos;s name.{" "}
           {online
-            ? "You'll see the price before the photos are analyzed."
-            : "The AI then looks at every photo and writes their appearance."}
+            ? "You'll see the price before they are analyzed."
+            : "The AI then looks at them and writes their appearance."}
         </small>
         <input type="file" disabled={busy !== ""} onChange={pick} {...{ webkitdirectory: "" }} />
       </label>

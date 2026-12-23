@@ -1,15 +1,15 @@
 import { API, File } from "megajs";
+import { looksLikeVideo } from "./media.ts";
 
 /** The library can also hand back editable files from an account; links only ever give plain ones. */
 type Node = Pick<File, "name" | "size" | "directory" | "downloadId"> & {
   children?: Node[];
-  downloadBuffer: (options: { maxConnections?: number }) => Promise<Buffer>;
+  download: (options: { maxConnections?: number }) => AsyncIterable<Uint8Array>;
 };
 export type MegaPhotos = { name: string; pictures: Node[]; unreadable: number };
 
 const PICTURE = /\.(jpe?g|png|webp|gif)$/i;
 const OTHER_PICTURE = /\.(heic|heif|avif|tiff?|bmp|raw|dng|cr2|nef|arw)$/i;
-export const LARGEST = 40 * 1024 * 1024;
 
 /** Finds the MEGA link in pasted text, which on a phone often comes with other words around it. */
 export function readMegaLink(text: string): { url: string; subfolder?: string } {
@@ -36,7 +36,7 @@ export function explainMega(error: unknown): string {
   return `MEGA had a problem: ${text}`;
 }
 
-/** Lists the pictures behind a link, subfolders included. Downloads none of them yet. */
+/** Lists the pictures and videos behind a link, subfolders included. Downloads none of them yet. */
 export async function openMegaLink(text: string): Promise<MegaPhotos> {
   const { url, subfolder } = readMegaLink(text);
   // Tests run against a pretend MEGA on this computer.
@@ -54,13 +54,13 @@ export async function openMegaLink(text: string): Promise<MegaPhotos> {
     root = inner;
   }
   const files = all(root).filter((node) => !node.directory);
-  const pictures = files.filter((file) => PICTURE.test(file.name ?? ""));
+  const pictures = files.filter((file) => PICTURE.test(file.name ?? "") || looksLikeVideo(file.name ?? ""));
   const unreadable = files.filter((file) => OTHER_PICTURE.test(file.name ?? "")).length;
   if (pictures.length === 0) {
     throw new Error(
       unreadable
         ? "Those photos are in a format this app can't read, such as HEIC. Save them as JPG and share that folder."
-        : "There are no pictures behind that link.",
+        : "There are no pictures or videos behind that link.",
     );
   }
   return { name: root.name ?? "", pictures, unreadable };

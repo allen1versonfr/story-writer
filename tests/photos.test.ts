@@ -158,7 +158,7 @@ test("a MEGA link becomes a described character, and its photos can be added to 
   assert.throws(() => startImport(mega.link, null), /still being added/);
   const made = await finish();
   assert.deepEqual([made.name, made.error], ["Tess Gale", ""]);
-  assert.match(made.note, /Added 2 photos\. Skipped 1 photo in a format.*HEIC\. Couldn't add 1 photo\. Not a JPG/);
+  assert.match(made.note, /Added 2 photos\. Skipped 1 photo in a format.*HEIC\. Couldn't add 1\. Not a JPG/);
   const tess = store.listCharacters().find((c) => c.id === made.characterId)!;
   assert.match(tess.appearance, /grey braid/);
   assert.ok(store.listPhotos(tess.id).every((p) => p.note));

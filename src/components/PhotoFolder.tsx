@@ -6,13 +6,14 @@ import { useState } from "react";
 import { deletePhotos, undoAppearance } from "@/app/actions";
 import type { AnalyzeEvent } from "@/app/api/analyze/route";
 import { dollars, estimateAnalysis, MAX_DESCRIBED } from "@/lib/cost";
+import { count, countOf, isVideo, MOMENTS } from "@/lib/media";
 import { shortName } from "@/lib/models";
 import type { Photo, PublicModel } from "@/lib/types";
 import { DeleteButton } from "./DeleteButton";
 import { MegaLink } from "./MegaLink";
 import { PhotoLabels } from "./PhotoLabels";
 import { postLines } from "./postLines";
-import { count, uploadPhotos } from "./uploadPhotos";
+import { uploadPhotos } from "./uploadPhotos";
 import { useAction } from "./useAction";
 import { useModelStatus } from "./useModelStatus";
 
@@ -35,9 +36,12 @@ export function PhotoFolder({ characterId, photos, settings, appearance, canUndo
   const undo = useAction();
   const { status } = useModelStatus("vision");
   const chosen = ticked.filter((id) => photos.some((photo) => photo.id === id));
-  const selected = chosen.length || photos.length;
+  const selection = chosen.length > 0 ? photos.filter((photo) => chosen.includes(photo.id)) : photos;
+  const selected = selection.length;
   // Photos chosen by hand are looked at again; the whole folder skips those already seen.
-  const toLookAt = chosen.length || photos.filter((photo) => !photo.looks).length;
+  const fresh = chosen.length > 0 ? selection : photos.filter((photo) => !photo.looks);
+  const toLookAt = fresh.length;
+  const pictures = fresh.reduce((sum, photo) => sum + (isVideo(photo.file) ? MOMENTS : 1), 0);
   const online = settings.service === "online";
   const model = shortName(status?.active ?? settings.model);
 
@@ -70,13 +74,13 @@ export function PhotoFolder({ characterId, photos, settings, appearance, canUndo
           else {
             const { photos: used, cost, costExact } = event.done;
             const price = cost > 0 ? ` It cost ${costExact ? "" : "about "}${dollars(cost)}.` : "";
-            setNote(`Appearance written from ${count(used)} and saved to this character.${price}`);
+            setNote(`Appearance written from ${used === selected ? countOf(selection) : count(used)} and saved to this character.${price}`);
           }
         },
         controller.signal,
       );
     } catch {
-      if (controller.signal.aborted) setNote("Stopped. Photos it already looked at are remembered.");
+      if (controller.signal.aborted) setNote("Stopped. What it already looked at is remembered.");
       else setError("Lost contact with the app. Check that it's still running, then try again.");
     }
     setStopper(null);
@@ -86,9 +90,9 @@ export function PhotoFolder({ characterId, photos, settings, appearance, canUndo
 
   return (
     <section className="photos" aria-labelledby="photos-title">
-      <h2 id="photos-title">Photos</h2>
+      <h2 id="photos-title">Photos and videos</h2>
       <p className="muted">
-        Copied into this app, so your originals stay where they are. {online && `Analyzing sends smaller copies to ${new URL(settings.baseUrl).host}.`}
+        Copied into this app, so your originals stay where they are. Videos longer than a minute keep only their first minute. {online && `Analyzing sends smaller copies to ${new URL(settings.baseUrl).host}.`}
       </p>
       <div className="pair">
         <label>
@@ -96,8 +100,8 @@ export function PhotoFolder({ characterId, photos, settings, appearance, canUndo
           <input type="file" disabled={busy !== ""} onChange={upload} {...{ webkitdirectory: "" }} />
         </label>
         <label>
-          Add single photos
-          <input type="file" multiple accept="image/*" disabled={busy !== ""} onChange={upload} />
+          Add photos or videos
+          <input type="file" multiple accept="image/*,video/*,.mkv" disabled={busy !== ""} onChange={upload} />
         </label>
       </div>
       <MegaLink characterId={characterId} />
@@ -130,7 +134,7 @@ export function PhotoFolder({ characterId, photos, settings, appearance, canUndo
                 </label>
                 {photo.note && <p className="label">{photo.note}</p>}
                 <a href={`/api/photos/${photo.id}`} target="_blank" rel="noreferrer">
-                  Open full size
+                  {isVideo(photo.file) ? "Play video" : "Open full size"}
                 </a>
               </li>
             ))}
@@ -138,14 +142,14 @@ export function PhotoFolder({ characterId, photos, settings, appearance, canUndo
           {!online && !busy && <PhotoLabels characterId={characterId} unlabeled={photos.filter((photo) => !photo.note).length} />}
           <div className="estimate">
             <p>
-              <strong>{online ? `About ${dollars(estimateAnalysis(settings, toLookAt, selected))}` : "Free"}</strong> to analyze{" "}
-              {count(selected)}
+              <strong>{online ? `About ${dollars(estimateAnalysis(settings, pictures, selected))}` : "Free"}</strong> to analyze{" "}
+              {countOf(selection)}
               {toLookAt < selected && `, ${toLookAt === 0 ? "all" : selected - toLookAt} seen before`}.{" "}
               {chosen.length === 0 && "Choose some to use only those."}
             </p>
             {online && settings.reasoning !== "none" && <p>Any thinking is billed on top.</p>}
             <p className="muted">
-              {model} labels each photo, so stories can show the ones that fit, and writes the appearance above
+              {model} labels each one, so stories can show the ones that fit, and writes the appearance above
               {selected > MAX_DESCRIBED && ` from ${MAX_DESCRIBED} of them`}. You can undo the new appearance.
             </p>
           </div>
@@ -155,7 +159,7 @@ export function PhotoFolder({ characterId, photos, settings, appearance, canUndo
             </button>
           ) : !status || status.active ? (
             <button type="button" disabled={busy !== "" || !status} onClick={analyze}>
-              {chosen.length > 0 ? `Analyze ${count(chosen.length)}` : "Analyze photo folder"}
+              {chosen.length > 0 ? `Analyze ${countOf(selection)}` : "Analyze everything here"}
             </button>
           ) : (
             <p>
@@ -165,7 +169,7 @@ export function PhotoFolder({ characterId, photos, settings, appearance, canUndo
           {chosen.length > 0 && !busy && (
             <DeleteButton
               key={chosen.join()}
-              label={`Remove ${count(chosen.length)}`}
+              label={`Remove ${countOf(selection)}`}
               warning="This removes the app's copies. Your original files aren't touched."
               action={() => deletePhotos(chosen)}
             />

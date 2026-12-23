@@ -56,7 +56,7 @@ export const MAX_DESCRIBED = 24;
 /** The most tokens one picture used in an older copy of xAI's guide. The current docs give no number. */
 export const PHOTO_TOKENS = 1792;
 
-/** A cautious estimate: most pictures should cost less than this. */
+/** A cautious estimate: most pictures should cost less than this. A video counts as several new photos. */
 export const estimateAnalysis = (prices: Prices, newPhotos: number, allPhotos: number) =>
   newPhotos * cost(prices, PHOTO_TOKENS + 200, 220) +
   (allPhotos > 1 ? cost(prices, Math.min(allPhotos, MAX_DESCRIBED) * 170 + 150, 330) : 0);

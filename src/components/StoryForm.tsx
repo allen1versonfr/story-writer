@@ -51,7 +51,7 @@ export function StoryForm({ story, characters, prompts }: Props) {
       </fieldset>
       <label className="check">
         <input type="checkbox" name="showPictures" defaultChecked={story.showPictures === 1} />
-        Show character photos in new replies
+        Show character photos and videos in new replies
       </label>
     </EditorForm>
   );

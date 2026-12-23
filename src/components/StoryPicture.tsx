@@ -5,7 +5,7 @@ import { removePicture, swapPicture } from "@/app/actions";
 import type { Picture } from "@/lib/types";
 import { useAction } from "./useAction";
 
-export type StoryPhoto = { id: number; note: string; characterId: number; name: string };
+export type StoryPhoto = { id: number; note: string; characterId: number; name: string; video: boolean };
 
 type Props = { partId?: number; picture: Picture; photos: StoryPhoto[] };
 
@@ -18,10 +18,23 @@ export function StoryPicture({ partId, picture, photos }: Props) {
 
   return (
     <figure className={choosing ? "choosing" : undefined}>
-      <a href={`/api/photos/${picture.photoId}`} target="_blank" rel="noreferrer">
-        {/* eslint-disable-next-line @next/next/no-img-element -- already resized by our own route */}
-        <img src={`/api/photos/${picture.photoId}?small`} alt={alt} loading="lazy" />
-      </a>
+      {shown?.video ? (
+        // Plays only when asked, so nothing moves or makes a sound while reading.
+        <video
+          src={`/api/photos/${picture.photoId}`}
+          poster={`/api/photos/${picture.photoId}?small`}
+          aria-label={`Video. ${alt}`}
+          controls
+          loop
+          playsInline
+          preload="none"
+        />
+      ) : (
+        <a href={`/api/photos/${picture.photoId}`} target="_blank" rel="noreferrer">
+          {/* eslint-disable-next-line @next/next/no-img-element -- already resized by our own route */}
+          <img src={`/api/photos/${picture.photoId}?small`} alt={alt} loading="lazy" />
+        </a>
+      )}
       {/* Holds the place of the buttons, so nothing moves when they arrive. */}
       {partId === undefined && <figcaption className="row" aria-hidden />}
       {partId !== undefined && <figcaption className="row">
@@ -44,7 +57,8 @@ export function StoryPicture({ partId, picture, photos }: Props) {
                 onClick={() => run(() => swapPicture(partId, picture.photoId, photo.id), () => setChoosing(false))}
               >
                 {/* eslint-disable-next-line @next/next/no-img-element -- already resized by our own route */}
-                <img src={`/api/photos/${photo.id}?small`} alt={`Use ${photo.name}. ${photo.note}`} loading="lazy" />
+                <img src={`/api/photos/${photo.id}?small`} alt={`Use ${photo.video ? "video of " : ""}${photo.name}. ${photo.note}`} loading="lazy" />
+                {photo.video && <small aria-hidden>Video</small>}
               </button>
             </li>
           ))}

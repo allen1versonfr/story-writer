@@ -1,8 +1,9 @@
 import { nameFromFolder } from "./folder-name.ts";
 import { labelTheRest } from "./labels.ts";
-import { explainMega, LARGEST, openMegaLink } from "./mega.ts";
+import { count, LARGEST_PHOTO, LARGEST_VIDEO, looksLikeVideo } from "./media.ts";
+import { explainMega, openMegaLink } from "./mega.ts";
 import { modelStatus } from "./ollama.ts";
-import { addPhoto, analyzePhotos, removeCharacter } from "./photos.ts";
+import { addFile, analyzePhotos, removeCharacter } from "./photos.ts";
 import * as store from "./store.ts";
 import type { ImportState } from "./types.ts";
 
@@ -19,8 +20,6 @@ export function importState(): ImportState | null {
   return { running, text, characterId, name, note, error };
 }
 
-const count = (n: number) => `${n} ${n === 1 ? "photo" : "photos"}`;
-
 async function work(job: Job, link: string) {
   const { signal } = job.abort;
   const { name, pictures, unreadable } = await openMegaLink(link);
@@ -29,22 +28,24 @@ async function work(job: Job, link: string) {
   const characterId =
     job.characterId ??
     store.saveCharacter(null, { name: nameFromFolder(name), description: "", personality: "", appearance: "" });
-  let added = 0;
+  const added = { photos: 0, videos: 0 };
   let repeats = 0;
   let failed = 0;
   let problem = "";
   for (const [i, picture] of pictures.entries()) {
     if (signal.aborted) break;
-    job.text = `Getting photo ${i + 1} of ${pictures.length} from MEGA`;
+    const video = looksLikeVideo(picture.name ?? "");
+    job.text = `Getting ${i + 1} of ${pictures.length} from MEGA${video ? ". Videos take a little longer" : ""}`;
     try {
-      if ((picture.size ?? 0) > LARGEST) throw new Error("Larger than 40 MB.");
-      const bytes = await picture.downloadBuffer({});
-      if (await addPhoto(characterId, picture.name ?? "photo", bytes)) added++;
+      if ((picture.size ?? 0) > (video ? LARGEST_VIDEO : LARGEST_PHOTO)) throw new Error(`Larger than ${video ? 400 : 40} MB.`);
+      const result = await addFile(characterId, picture.name ?? "photo", picture.download({}), signal);
+      if (result.added) added[result.video ? "videos" : "photos"]++;
       else repeats++;
       // Known to the page only once it has something to show.
       job.characterId = characterId;
       job.name = store.listCharacters().find((c) => c.id === characterId)?.name ?? "";
     } catch (error) {
+      if (signal.aborted) break;
       failed++;
       problem = explainMega(error);
       if (/download limit|reach MEGA/.test(problem)) break;
@@ -52,16 +53,16 @@ async function work(job: Job, link: string) {
       problem = problem.replace("MEGA had a problem: ", "");
     }
   }
-  if (added + repeats === 0) {
+  if (added.photos + added.videos + repeats === 0) {
     if (isNew) removeCharacter(characterId);
     signal.throwIfAborted();
     throw new Error(problem);
   }
   job.note = [
-    `Added ${count(added)}.`,
-    repeats > 0 && `${count(repeats)} already here.`,
+    added.photos + added.videos > 0 ? `Added ${count(added.photos, added.videos)}.` : "Nothing new to add.",
+    repeats > 0 && `${repeats} already here.`,
     unreadable > 0 && `Skipped ${count(unreadable)} in a format this app can't read, such as HEIC.`,
-    failed > 0 && `Couldn't add ${count(failed)}. ${problem}`,
+    failed > 0 && `Couldn't add ${failed}. ${problem}`,
   ]
     .filter(Boolean)
     .join(" ");
