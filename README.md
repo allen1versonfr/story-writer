@@ -1,36 +1,74 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Story Writer
 
-## Getting Started
+Write long, character-based stories with AI that runs on your own computer, or with Grok.
 
-First, run the development server:
+## Install
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+Run `Story-Writer-Setup-<version>.exe`. It adds a desktop shortcut and needs nothing else. The installer isn't signed,
+so if you download it, Windows may ask you to confirm: choose **More info**, then **Run anyway**.
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## First start
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+Press **Set everything up**. The app installs [Ollama](https://ollama.com) if it's missing, starts it, and downloads the
+two models. After that it starts Ollama by itself, and closing the app closes Ollama too, unless another program has a
+model loaded in it.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+| | Default | Download |
+|---|---|---|
+| Writing | Cydonia 24B v4.3 | 12.8 GB |
+| Vision | Qwen3.5 9B | 6.6 GB |
 
-## Learn More
+Both run free on your own computer. In **Settings** either can be changed to another Ollama model, a llama.cpp server, or
+Grok or another online service that speaks the OpenAI chat completions format. Online services need an API key and are
+billed by that service; the app shows an estimate first and the actual cost afterwards.
 
-To learn more about Next.js, take a look at the following resources:
+## Write
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+1. In **Characters**, choose a folder of one character's photos. The folder's name becomes their name, and the vision
+   model labels every photo and writes their appearance. You can edit all of it, or make a character by hand.
+   A shared [MEGA](https://mega.nz) folder link works too: the computer downloads the photos, so you can paste one from
+   your phone. JPG, PNG, WebP and GIF are read; HEIC is not.
+2. In **Vault**, save story prompts with their characters attached and start a chat from any of them. Master prompts, for
+   fixed rules, are there too.
+   Tick **Put this character in every story** on a character, such as a general male lead, and no chat needs them picked.
+3. In **Chats**, pick who is in it and type. Say what happens next, or ask something about the story. **Carry on** with
+   an empty box continues it. Each chat keeps its own characters, master prompt and history.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+Once a reply is written, the app picks up to two photos that fit the scene and sets them beside the right paragraph. It
+shows none when nothing fits, and only uses photos with a label: a character's page can label the rest in the background.
+You can swap or remove any picture, or turn them off for one chat in **Chat settings**.
 
-## Deploy on Vercel
+**Rules** holds what the writer must always do. The app also adds what it learns there from your messages, your edits and
+what you type after **Try again**. You can change or delete any of it, or switch learning off.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+If the computer feels slow, **Settings > Writing model** can switch to a lighter model or free the graphics memory at once.
+Closing the app frees it too. Clothes in photos are treated as a character's taste, so outfits change with the scene.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+When a chat outgrows the model's memory, the oldest messages are left out and the app says so. The rules and characters
+are never cut.
+
+## Use it on your phone
+
+In **Settings**, under **Phone**, choose a code and turn on phone access. Scan the QR code while the phone is on the same
+Wi-Fi, then enter the code once. The app must be open on the computer, which does the writing. If Windows asks about
+network access, allow it.
+
+The code stays the same until you change it, and changing it signs out every phone. Five wrong tries lock a device out
+for 15 minutes. The connection isn't encrypted, so use it only on Wi-Fi you trust.
+
+## Your data
+
+In the installed app, choose **File > Open data folder**. When run from source, it's the `data` folder here. To back it
+up, close the app and copy that folder. It holds your stories, photos and any API key as plain files, so don't share it.
+Updating or uninstalling the app leaves it alone.
+
+## Develop
+
+Needs [Node.js](https://nodejs.org) 24 or newer.
+
+- `npm install`, then `npm run dev` and open http://localhost:3000
+- `npm run exe` builds the installer into `dist`
+- `npm test`, `npm run typecheck`, `npm run lint`
+- `npm run dev:test` runs on port 3100 with separate data, and `npm run fake-ai` gives it a stand-in for the AI
+
+The style rules are in `DESIGN.md`.

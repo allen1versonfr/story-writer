@@ -1,0 +1,177 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { deletePhotos, undoAppearance } from "@/app/actions";
+import type { AnalyzeEvent } from "@/app/api/analyze/route";
+import { dollars, estimateAnalysis, MAX_DESCRIBED } from "@/lib/cost";
+import { shortName } from "@/lib/models";
+import type { Photo, PublicModel } from "@/lib/types";
+import { DeleteButton } from "./DeleteButton";
+import { MegaLink } from "./MegaLink";
+import { PhotoLabels } from "./PhotoLabels";
+import { postLines } from "./postLines";
+import { count, uploadPhotos } from "./uploadPhotos";
+import { useAction } from "./useAction";
+import { useModelStatus } from "./useModelStatus";
+
+type Props = {
+  characterId: number;
+  photos: Photo[];
+  settings: PublicModel;
+  /** The text in the form, which may not be saved yet. */
+  appearance: string;
+  canUndo: boolean;
+};
+
+export function PhotoFolder({ characterId, photos, settings, appearance, canUndo }: Props) {
+  const router = useRouter();
+  const [ticked, setTicked] = useState<number[]>([]);
+  const [busy, setBusy] = useState("");
+  const [note, setNote] = useState("");
+  const [error, setError] = useState("");
+  const [stopper, setStopper] = useState<AbortController | null>(null);
+  const undo = useAction();
+  const { status } = useModelStatus("vision");
+  const chosen = ticked.filter((id) => photos.some((photo) => photo.id === id));
+  const selected = chosen.length || photos.length;
+  // Photos chosen by hand are looked at again; the whole folder skips those already seen.
+  const toLookAt = chosen.length || photos.filter((photo) => !photo.looks).length;
+  const online = settings.service === "online";
+  const model = shortName(status?.active ?? settings.model);
+
+  async function upload(event: React.ChangeEvent<HTMLInputElement>) {
+    const input = event.currentTarget;
+    const files = [...(input.files ?? [])];
+    setNote("");
+    setError("");
+    const result = await uploadPhotos(characterId, files, setBusy);
+    input.value = "";
+    setBusy("");
+    setNote(result.note);
+    setError(result.error);
+    router.refresh();
+  }
+
+  async function analyze() {
+    const controller = new AbortController();
+    setStopper(controller);
+    setBusy(`Waking up ${model}`);
+    setNote("");
+    setError("");
+    try {
+      await postLines<AnalyzeEvent>(
+        "/api/analyze",
+        { characterId, photoIds: chosen, appearance },
+        (event) => {
+          if ("progress" in event) setBusy(event.progress);
+          else if ("error" in event) setError(event.error);
+          else {
+            const { photos: used, cost, costExact } = event.done;
+            const price = cost > 0 ? ` It cost ${costExact ? "" : "about "}${dollars(cost)}.` : "";
+            setNote(`Appearance written from ${count(used)} and saved to this character.${price}`);
+          }
+        },
+        controller.signal,
+      );
+    } catch {
+      if (controller.signal.aborted) setNote("Stopped. Photos it already looked at are remembered.");
+      else setError("Lost contact with the app. Check that it's still running, then try again.");
+    }
+    setStopper(null);
+    setBusy("");
+    router.refresh();
+  }
+
+  return (
+    <section className="photos" aria-labelledby="photos-title">
+      <h2 id="photos-title">Photos</h2>
+      <p className="muted">
+        Copied into this app, so your originals stay where they are. {online && `Analyzing sends smaller copies to ${new URL(settings.baseUrl).host}.`}
+      </p>
+      <div className="pair">
+        <label>
+          Add a whole folder
+          <input type="file" disabled={busy !== ""} onChange={upload} {...{ webkitdirectory: "" }} />
+        </label>
+        <label>
+          Add single photos
+          <input type="file" multiple accept="image/*" disabled={busy !== ""} onChange={upload} />
+        </label>
+      </div>
+      <MegaLink characterId={characterId} />
+      <p role="status">{busy || note}</p>
+      {error && <p role="alert">{error}</p>}
+      {canUndo && !busy && (
+        <button type="button" disabled={undo.busy} onClick={() => undo.run(() => undoAppearance(characterId, appearance), () => setNote("Appearance swapped back. Press undo again to reverse that."))}>
+          Undo appearance change
+        </button>
+      )}
+      {undo.error && <p role="alert">{undo.error}</p>}
+      {photos.length > 0 && (
+        <>
+          <ul>
+            {photos.map((photo) => (
+              <li key={photo.id}>
+                <label>
+                  {/* eslint-disable-next-line @next/next/no-img-element -- already resized by our own route */}
+                  <img src={`/api/photos/${photo.id}?small`} alt={photo.name} loading="lazy" />
+                  <span className="check">
+                    <input
+                      type="checkbox"
+                      checked={chosen.includes(photo.id)}
+                      onChange={(e) =>
+                        setTicked(e.target.checked ? [...chosen, photo.id] : chosen.filter((id) => id !== photo.id))
+                      }
+                    />
+                    Choose
+                  </span>
+                </label>
+                {photo.note && <p className="label">{photo.note}</p>}
+                <a href={`/api/photos/${photo.id}`} target="_blank" rel="noreferrer">
+                  Open full size
+                </a>
+              </li>
+            ))}
+          </ul>
+          {!online && !busy && <PhotoLabels characterId={characterId} unlabeled={photos.filter((photo) => !photo.note).length} />}
+          <div className="estimate">
+            <p>
+              <strong>{online ? `About ${dollars(estimateAnalysis(settings, toLookAt, selected))}` : "Free"}</strong> to analyze{" "}
+              {count(selected)}
+              {toLookAt < selected && `, ${toLookAt === 0 ? "all" : selected - toLookAt} seen before`}.{" "}
+              {chosen.length === 0 && "Choose some to use only those."}
+            </p>
+            {online && settings.reasoning !== "none" && <p>Any thinking is billed on top.</p>}
+            <p className="muted">
+              {model} labels each photo, so stories can show the ones that fit, and writes the appearance above
+              {selected > MAX_DESCRIBED && ` from ${MAX_DESCRIBED} of them`}. You can undo the new appearance.
+            </p>
+          </div>
+          {stopper ? (
+            <button type="button" onClick={() => stopper.abort()}>
+              Stop analyzing
+            </button>
+          ) : !status || status.active ? (
+            <button type="button" disabled={busy !== "" || !status} onClick={analyze}>
+              {chosen.length > 0 ? `Analyze ${count(chosen.length)}` : "Analyze photo folder"}
+            </button>
+          ) : (
+            <p>
+              {status.problem} <Link href="/settings">Open Settings</Link>
+            </p>
+          )}
+          {chosen.length > 0 && !busy && (
+            <DeleteButton
+              key={chosen.join()}
+              label={`Remove ${count(chosen.length)}`}
+              warning="This removes the app's copies. Your original files aren't touched."
+              action={() => deletePhotos(chosen)}
+            />
+          )}
+        </>
+      )}
+    </section>
+  );
+}

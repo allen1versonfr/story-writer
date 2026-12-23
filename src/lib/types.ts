@@ -1,0 +1,84 @@
+export type Character = {
+  id: number;
+  name: string;
+  description: string;
+  personality: string;
+  appearance: string;
+  /** 1 for someone who is in every story without being picked. */
+  everywhere: number;
+};
+/** looks and note come from the vision model and are empty until it has seen the photo. */
+export type Photo = { id: number; characterId: number; file: string; name: string; looks: string; note: string };
+/** A photo shown beside a paragraph, counted from 0. */
+export type Picture = { photoId: number; paragraph: number };
+export type MasterPrompt = { id: number; title: string; body: string };
+/** A story opening kept in the vault, with the characters it is for. */
+export type StoryPrompt = { id: number; title: string; body: string; characterIds: number[] };
+/** What the writer is told about the reader in every chat. learned is filled in by the app, oldest first. */
+export type Taste = { rules: string; learned: string[]; learning: boolean };
+export type LabelState = { running: boolean; text: string; error: string; left: number };
+/** costExact is 1 when the provider reported the cost itself, 0 when it is worked out from the prices in Settings. */
+export type Part = { id: number; instruction: string; text: string; cost: number; costExact: number; pictures: Picture[] };
+export type StorySummary = { id: number; title: string; promptTitle: string | null; characterNames: string | null; partCount: number };
+export type Story = {
+  id: number;
+  title: string;
+  promptId: number | null;
+  draftInstruction: string;
+  replyWords: number;
+  /** 1 to place matching photos in new parts. */
+  showPictures: number;
+  /** Dollars spent on this story, including parts deleted since. */
+  spent: number;
+  characterIds: number[];
+  parts: Part[];
+};
+
+/** ollama: Ollama's own API. server: a local OpenAI-style server such as llama.cpp. online: a paid service. */
+export type Service = "ollama" | "server" | "online";
+export type Role = "writing" | "vision";
+export type ModelSettings = {
+  service: Service;
+  baseUrl: string;
+  apiKey: string;
+  model: string;
+  /** Ollama only: used when the main model isn't installed. */
+  fallback: string;
+  /** How many tokens the model can hold: everything sent plus the reply. */
+  context: number;
+  /** Online only. Sent as reasoning_effort; empty means leave it to the model. */
+  reasoning: string;
+  /** Online only. Dollars per million tokens. */
+  priceIn: number;
+  priceOut: number;
+};
+export type AiSettings = Record<Role, ModelSettings>;
+/** What the browser may see: never the key itself. */
+export type PublicModel = Omit<ModelSettings, "apiKey"> & { hasKey: boolean };
+export type ModelStatus = {
+  /** The model that would answer now, or null when none can. */
+  active: string | null;
+  running: boolean;
+  problem: string;
+  installed: string[];
+  /** Models that Ollama could download. */
+  missing: string[];
+};
+export type SetupState = {
+  running: boolean;
+  text: string;
+  /** Progress from 0 to 1, when known. */
+  share?: number;
+  error: string;
+  needs: { name: string; gb: number | null }[];
+};
+export type PhoneState = { on: boolean; running: boolean; hasCode: boolean; phones: number; address: string | null };
+export type ImportState = {
+  running: boolean;
+  text: string;
+  /** The character being filled. Null until a new one has its first photo. */
+  characterId: number | null;
+  name: string;
+  note: string;
+  error: string;
+};

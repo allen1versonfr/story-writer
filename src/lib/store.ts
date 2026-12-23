@@ -1,0 +1,396 @@
+import { mkdirSync } from "node:fs";
+import path from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { DEFAULT_MODELS, ONLINE_EXTRAS } from "./models.ts";
+import { NO_TASTE } from "./taste.ts";
+import type { AiSettings, Character, MasterPrompt, Part, Photo, Picture, Story, StoryPrompt, StorySummary, Taste } from "./types.ts";
+
+const SCHEMA = `
+  CREATE TABLE IF NOT EXISTS characters (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    description TEXT NOT NULL,
+    personality TEXT NOT NULL,
+    appearance TEXT NOT NULL DEFAULT '',
+    appearance_before TEXT,
+    everywhere INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE TABLE IF NOT EXISTS photos (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    character_id INTEGER NOT NULL REFERENCES characters(id) ON DELETE CASCADE,
+    file TEXT NOT NULL,
+    name TEXT NOT NULL,
+    looks TEXT NOT NULL DEFAULT '',
+    note TEXT NOT NULL DEFAULT '',
+    UNIQUE (character_id, file)
+  );
+  CREATE TABLE IF NOT EXISTS prompts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    title TEXT NOT NULL,
+    body TEXT NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS story_prompts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    title TEXT NOT NULL,
+    body TEXT NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS story_prompt_characters (
+    story_prompt_id INTEGER NOT NULL REFERENCES story_prompts(id) ON DELETE CASCADE,
+    character_id INTEGER NOT NULL REFERENCES characters(id) ON DELETE CASCADE,
+    PRIMARY KEY (story_prompt_id, character_id)
+  );
+  CREATE TABLE IF NOT EXISTS stories (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    title TEXT NOT NULL,
+    prompt_id INTEGER REFERENCES prompts(id) ON DELETE SET NULL,
+    draft_instruction TEXT NOT NULL DEFAULT '',
+    reply_words INTEGER NOT NULL DEFAULT 1000,
+    spent REAL NOT NULL DEFAULT 0,
+    show_pictures INTEGER NOT NULL DEFAULT 1,
+    updated_at INTEGER NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS story_characters (
+    story_id INTEGER NOT NULL REFERENCES stories(id) ON DELETE CASCADE,
+    character_id INTEGER NOT NULL REFERENCES characters(id) ON DELETE CASCADE,
+    PRIMARY KEY (story_id, character_id)
+  );
+  CREATE TABLE IF NOT EXISTS parts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    story_id INTEGER NOT NULL REFERENCES stories(id) ON DELETE CASCADE,
+    instruction TEXT NOT NULL,
+    text TEXT NOT NULL,
+    cost REAL NOT NULL,
+    cost_exact INTEGER NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS pictures (
+    part_id INTEGER NOT NULL REFERENCES parts(id) ON DELETE CASCADE,
+    photo_id INTEGER NOT NULL REFERENCES photos(id) ON DELETE CASCADE,
+    paragraph INTEGER NOT NULL,
+    PRIMARY KEY (part_id, photo_id)
+  );
+  CREATE TABLE IF NOT EXISTS taste (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    value TEXT NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS phone_access (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    value TEXT NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS settings (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    value TEXT NOT NULL
+  );
+`;
+
+const ADDED_COLUMNS = [
+  ["characters", "appearance", "TEXT NOT NULL DEFAULT ''"],
+  ["characters", "appearance_before", "TEXT"],
+  ["characters", "everywhere", "INTEGER NOT NULL DEFAULT 0"],
+  ["photos", "looks", "TEXT NOT NULL DEFAULT ''"],
+  ["photos", "note", "TEXT NOT NULL DEFAULT ''"],
+  // The reply as the AI wrote it, kept after an edit until the app has learned from the difference.
+  ["parts", "text_before", "TEXT"],
+  ["stories", "show_pictures", "INTEGER NOT NULL DEFAULT 1"],
+];
+
+// Next.js reloads modules while developing, so the open connection lives on globalThis.
+const shared = globalThis as typeof globalThis & { storyDb?: DatabaseSync };
+
+export const dataDir = () => path.resolve(/* turbopackIgnore: true */ process.env.STORY_DATA_DIR || "data");
+
+function db(): DatabaseSync {
+  if (!shared.storyDb) {
+    const dir = dataDir();
+    mkdirSync(dir, { recursive: true });
+    const database = new DatabaseSync(path.join(dir, "stories.db"));
+    database.exec("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;");
+    database.exec(SCHEMA);
+    // Add columns that data from earlier versions lacks.
+    for (const [table, column, type] of ADDED_COLUMNS) {
+      const has = database.prepare(`PRAGMA table_info(${table})`).all().some((c) => c.name === column);
+      if (!has) database.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
+    }
+    shared.storyDb = database;
+  }
+  return shared.storyDb;
+}
+
+export function closeDb() {
+  shared.storyDb?.close();
+  shared.storyDb = undefined;
+}
+
+function transaction<T>(work: () => T): T {
+  db().exec("BEGIN IMMEDIATE");
+  try {
+    const result = work();
+    db().exec("COMMIT");
+    return result;
+  } catch (error) {
+    db().exec("ROLLBACK");
+    throw error;
+  }
+}
+
+// node:sqlite rows have no prototype, which React refuses to pass to client components.
+const rows = <T>(found: unknown[]) => found.map((row) => ({ ...(row as T) }));
+
+export const listCharacters = () =>
+  rows<Character>(db().prepare("SELECT id, name, description, personality, appearance, everywhere FROM characters ORDER BY name COLLATE NOCASE, id").all());
+
+export function saveCharacter(id: number | null, c: Omit<Character, "id" | "everywhere"> & { everywhere?: number }): number {
+  if (id === null) {
+    const added = db()
+      .prepare("INSERT INTO characters (name, description, personality, appearance, everywhere) VALUES (?, ?, ?, ?, ?)")
+      .run(c.name, c.description, c.personality, c.appearance, c.everywhere ?? 0);
+    return Number(added.lastInsertRowid);
+  }
+  const changed = db()
+    .prepare("UPDATE characters SET name = ?, description = ?, personality = ?, appearance = ?, everywhere = ? WHERE id = ?")
+    .run(c.name, c.description, c.personality, c.appearance, c.everywhere ?? 0, id);
+  if (!changed.changes) throw new Error("This character no longer exists.");
+  return id;
+}
+
+export const deleteCharacter = (id: number) => void db().prepare("DELETE FROM characters WHERE id = ?").run(id);
+
+const PHOTO = "SELECT id, character_id AS characterId, file, name, looks, note FROM photos";
+
+export const listPhotos = (characterId: number) =>
+  rows<Photo>(db().prepare(`${PHOTO} WHERE character_id = ? ORDER BY id`).all(characterId));
+
+export const getPhoto = (id: number) => db().prepare(`${PHOTO} WHERE id = ?`).get(id) as Photo | undefined;
+
+/** Returns false when this character already has the same picture. */
+export function addPhoto(characterId: number, file: string, name: string): boolean {
+  const added = db()
+    .prepare("INSERT INTO photos (character_id, file, name) VALUES (?, ?, ?) ON CONFLICT (character_id, file) DO NOTHING")
+    .run(characterId, file, name);
+  return Number(added.changes) > 0;
+}
+
+export const labelPhoto = (id: number, looks: string, note: string) =>
+  void db().prepare("UPDATE photos SET looks = ?, note = ? WHERE id = ?").run(looks, note, id);
+
+export const deletePhoto = (id: number) => void db().prepare("DELETE FROM photos WHERE id = ?").run(id);
+
+export const listPrompts = () =>
+  rows<MasterPrompt>(db().prepare("SELECT * FROM prompts ORDER BY title COLLATE NOCASE, id").all());
+
+export function savePrompt(id: number | null, p: Omit<MasterPrompt, "id">): number {
+  if (id === null) {
+    return Number(db().prepare("INSERT INTO prompts (title, body) VALUES (?, ?)").run(p.title, p.body).lastInsertRowid);
+  }
+  const changed = db().prepare("UPDATE prompts SET title = ?, body = ? WHERE id = ?").run(p.title, p.body, id);
+  if (!changed.changes) throw new Error("This master prompt no longer exists.");
+  return id;
+}
+
+export const deletePrompt = (id: number) => void db().prepare("DELETE FROM prompts WHERE id = ?").run(id);
+
+export function listStoryPrompts(): StoryPrompt[] {
+  const links = db().prepare("SELECT story_prompt_id AS id, character_id AS characterId FROM story_prompt_characters").all();
+  return rows<Omit<StoryPrompt, "characterIds">>(
+    db().prepare("SELECT id, title, body FROM story_prompts ORDER BY title COLLATE NOCASE, id").all(),
+  ).map((p) => ({ ...p, characterIds: links.filter((l) => l.id === p.id).map((l) => Number(l.characterId)) }));
+}
+
+export function saveStoryPrompt(id: number | null, p: Omit<StoryPrompt, "id">): number {
+  return transaction(() => {
+    let promptId = id;
+    if (promptId === null) {
+      const added = db().prepare("INSERT INTO story_prompts (title, body) VALUES (?, ?)").run(p.title, p.body);
+      promptId = Number(added.lastInsertRowid);
+    } else {
+      const changed = db().prepare("UPDATE story_prompts SET title = ?, body = ? WHERE id = ?").run(p.title, p.body, promptId);
+      if (!changed.changes) throw new Error("This story prompt no longer exists.");
+      db().prepare("DELETE FROM story_prompt_characters WHERE story_prompt_id = ?").run(promptId);
+    }
+    const link = db().prepare("INSERT INTO story_prompt_characters (story_prompt_id, character_id) VALUES (?, ?)");
+    for (const characterId of new Set(p.characterIds)) link.run(promptId, characterId);
+    return promptId;
+  });
+}
+
+export const deleteStoryPrompt = (id: number) => void db().prepare("DELETE FROM story_prompts WHERE id = ?").run(id);
+
+export const listStories = () =>
+  rows<StorySummary>(
+    db()
+      .prepare(
+        `SELECT s.id, s.title, p.title AS promptTitle,
+           (SELECT group_concat(c.name, ', ') FROM story_characters sc
+              JOIN characters c ON c.id = sc.character_id WHERE sc.story_id = s.id) AS characterNames,
+           (SELECT count(*) FROM parts WHERE story_id = s.id) AS partCount
+         FROM stories s LEFT JOIN prompts p ON p.id = s.prompt_id
+         ORDER BY s.updated_at DESC, s.id DESC`,
+      )
+      .all(),
+  );
+
+export function getStory(id: number): Story | null {
+  const story = db()
+    .prepare(
+      `SELECT id, title, prompt_id AS promptId, draft_instruction AS draftInstruction, reply_words AS replyWords, spent,
+         show_pictures AS showPictures
+       FROM stories WHERE id = ?`,
+    )
+    .get(id) as Omit<Story, "characterIds" | "parts"> | undefined;
+  if (!story) return null;
+  const characterIds = db().prepare("SELECT character_id AS id FROM story_characters WHERE story_id = ?").all(id);
+  const parts = db()
+    .prepare("SELECT id, instruction, text, cost, cost_exact AS costExact FROM parts WHERE story_id = ? ORDER BY id")
+    .all(id);
+  const pictures = rows<Picture & { partId: number }>(
+    db()
+      .prepare(
+        `SELECT part_id AS partId, photo_id AS photoId, paragraph FROM pictures
+         WHERE part_id IN (SELECT id FROM parts WHERE story_id = ?) ORDER BY paragraph`,
+      )
+      .all(id),
+  );
+  return {
+    ...story,
+    characterIds: characterIds.map((row) => Number(row.id)),
+    parts: rows<Omit<Part, "pictures">>(parts).map((part) => ({
+      ...part,
+      pictures: pictures
+        .filter((p) => p.partId === part.id)
+        .map(({ photoId, paragraph }) => ({ photoId, paragraph })),
+    })),
+  };
+}
+
+export function saveStory(id: number | null, s: Pick<Story, "title" | "promptId" | "characterIds" | "showPictures">): number {
+  return transaction(() => {
+    let storyId = id;
+    if (storyId === null) {
+      const added = db()
+        .prepare("INSERT INTO stories (title, prompt_id, show_pictures, updated_at) VALUES (?, ?, ?, ?)")
+        .run(s.title, s.promptId, s.showPictures, Date.now());
+      storyId = Number(added.lastInsertRowid);
+    } else {
+      const changed = db()
+        .prepare("UPDATE stories SET title = ?, prompt_id = ?, show_pictures = ?, updated_at = ? WHERE id = ?")
+        .run(s.title, s.promptId, s.showPictures, Date.now(), storyId);
+      if (!changed.changes) throw new Error("This story no longer exists.");
+      db().prepare("DELETE FROM story_characters WHERE story_id = ?").run(storyId);
+    }
+    const link = db().prepare("INSERT INTO story_characters (story_id, character_id) VALUES (?, ?)");
+    for (const characterId of new Set(s.characterIds)) link.run(storyId, characterId);
+    return storyId;
+  });
+}
+
+export const deleteStory = (id: number) => void db().prepare("DELETE FROM stories WHERE id = ?").run(id);
+
+export const saveDraft = (storyId: number, instruction: string, words: number) =>
+  void db()
+    .prepare("UPDATE stories SET draft_instruction = ?, reply_words = ? WHERE id = ?")
+    .run(instruction, words, storyId);
+
+export function addPart(storyId: number, part: Omit<Part, "id" | "pictures">): number {
+  return transaction(() => {
+    const added = db()
+      .prepare("INSERT INTO parts (story_id, instruction, text, cost, cost_exact) VALUES (?, ?, ?, ?, ?)")
+      .run(storyId, part.instruction, part.text, part.cost, part.costExact);
+    db()
+      .prepare("UPDATE stories SET draft_instruction = '', spent = spent + ?, updated_at = ? WHERE id = ?")
+      .run(part.cost, Date.now(), storyId);
+    return Number(added.lastInsertRowid);
+  });
+}
+
+export function updatePart(id: number, text: string) {
+  const changed = db().prepare("UPDATE parts SET text_before = coalesce(text_before, text), text = ? WHERE id = ?").run(text, id);
+  if (!changed.changes) throw new Error("This part no longer exists.");
+}
+
+export const getPart = (id: number) =>
+  db().prepare("SELECT id, story_id AS storyId, instruction, text FROM parts WHERE id = ?").get(id) as
+    | { id: number; storyId: number; instruction: string; text: string }
+    | undefined;
+
+/** The newest edit made before this part in its story. It is handed out once. */
+export function takeEdit(partId: number): { before: string; after: string } | null {
+  const edit = db()
+    .prepare(
+      `SELECT id, text_before AS before, text AS after FROM parts
+       WHERE text_before IS NOT NULL AND id < ? AND story_id = (SELECT story_id FROM parts WHERE id = ?)
+       ORDER BY id DESC LIMIT 1`,
+    )
+    .get(partId, partId) as { id: number; before: string; after: string } | undefined;
+  if (!edit) return null;
+  db().prepare("UPDATE parts SET text_before = NULL WHERE id = ?").run(edit.id);
+  return { before: edit.before, after: edit.after };
+}
+
+/** Adds what a question about a part cost, to the part and its story. */
+export function addCost(partId: number, spent: { cost: number; costExact: number }) {
+  if (spent.cost === 0) return;
+  transaction(() => {
+    db()
+      .prepare("UPDATE parts SET cost = cost + ?, cost_exact = min(cost_exact, ?) WHERE id = ?")
+      .run(spent.cost, spent.costExact, partId);
+    db()
+      .prepare("UPDATE stories SET spent = spent + ? WHERE id = (SELECT story_id FROM parts WHERE id = ?)")
+      .run(spent.cost, partId);
+  });
+}
+
+/** Places photos in a part. */
+export function addPictures(partId: number, pictures: Picture[]) {
+  const place = db().prepare("INSERT OR REPLACE INTO pictures (part_id, photo_id, paragraph) VALUES (?, ?, ?)");
+  transaction(() => pictures.forEach(({ photoId, paragraph }) => place.run(partId, photoId, paragraph)));
+}
+
+export const removePicture = (partId: number, photoId: number) =>
+  void db().prepare("DELETE FROM pictures WHERE part_id = ? AND photo_id = ?").run(partId, photoId);
+
+export const swapPicture = (partId: number, oldPhoto: number, newPhoto: number) =>
+  void db()
+    .prepare("UPDATE OR REPLACE pictures SET photo_id = ? WHERE part_id = ? AND photo_id = ?")
+    .run(newPhoto, partId, oldPhoto);
+
+export const deletePart = (id: number) => void db().prepare("DELETE FROM parts WHERE id = ?").run(id);
+
+export function getTaste(): Taste {
+  const saved = db().prepare("SELECT value FROM taste WHERE id = 1").get();
+  return { ...NO_TASTE, ...(saved && JSON.parse(String(saved.value))) };
+}
+
+export const saveTaste = (taste: Taste) =>
+  void db().prepare("INSERT OR REPLACE INTO taste (id, value) VALUES (1, ?)").run(JSON.stringify(taste));
+
+export function getSettings(): AiSettings {
+  const row = db().prepare("SELECT value FROM settings WHERE id = 1").get();
+  const saved = row ? JSON.parse(String(row.value)) : {};
+  // The first version saved one online model for writing.
+  if (saved.baseUrl) return { ...DEFAULT_MODELS, writing: { ...DEFAULT_MODELS.writing, ...saved, ...ONLINE_EXTRAS } };
+  return { ...DEFAULT_MODELS, ...saved };
+}
+
+export const saveSettings = (settings: AiSettings) =>
+  void db().prepare("INSERT OR REPLACE INTO settings (id, value) VALUES (1, ?)").run(JSON.stringify(settings));
+
+/** Saves a new appearance and keeps the one it replaces, so it can be undone. */
+export function replaceAppearance(id: number, current: string, next: string) {
+  const changed = db()
+    .prepare("UPDATE characters SET appearance = ?, appearance_before = ? WHERE id = ?")
+    .run(next, current, id);
+  if (!changed.changes) throw new Error("This character no longer exists.");
+}
+
+export const appearanceBefore = (id: number) =>
+  (db().prepare("SELECT appearance_before AS text FROM characters WHERE id = ?").get(id)?.text ?? null) as string | null;
+
+/** The code and each linked phone's cookie are kept only as hashes. */
+export type PhoneAccess = { on: boolean; code: string; salt: string; tokens: string[] };
+
+export function readPhoneAccess(): PhoneAccess {
+  const row = db().prepare("SELECT value FROM phone_access").get();
+  return row ? JSON.parse(String(row.value)) : { on: false, code: "", salt: "", tokens: [] };
+}
+
+export const savePhoneAccess = (access: PhoneAccess) =>
+  void db().prepare("INSERT OR REPLACE INTO phone_access (id, value) VALUES (1, ?)").run(JSON.stringify(access));
