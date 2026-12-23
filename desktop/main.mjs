@@ -1,5 +1,5 @@
-import { execFile } from "node:child_process";
-import { mkdirSync } from "node:fs";
+import { execFile, spawn } from "node:child_process";
+import { existsSync, mkdirSync } from "node:fs";
 import net from "node:net";
 import path from "node:path";
 import { app, BrowserWindow, dialog, Menu, powerSaveBlocker, shell, utilityProcess } from "electron";
@@ -12,6 +12,8 @@ let window;
 let server;
 let origin;
 let quitting = false;
+// Setup puts its uninstaller beside the program. Without one, this copy can't be updated in place.
+const installed = existsSync(path.join(path.dirname(process.execPath), "Uninstall Story Writer.exe"));
 
 const freePort = () =>
   new Promise((resolve, reject) => {
@@ -36,12 +38,13 @@ async function startServer() {
   mkdirSync(dataDir, { recursive: true });
   let log = "";
   server = utilityProcess.fork(path.join(process.resourcesPath, "server", "server.js"), [], {
-    env: { ...process.env, NODE_ENV: "production", PORT: String(port), HOSTNAME: "127.0.0.1", STORY_DATA_DIR: dataDir },
+    env: { ...process.env, NODE_ENV: "production", PORT: String(port), HOSTNAME: "127.0.0.1", STORY_DATA_DIR: dataDir, STORY_VERSION: app.getVersion(), STORY_INSTALLED: installed ? "1" : "" },
     stdio: "pipe",
   });
   const keep = (chunk) => (log = (log + chunk).slice(-1500));
   server.stdout.on("data", keep);
   server.stderr.on("data", keep);
+  server.on("message", ({ install }) => install && update(install));
   server.on("exit", () => fail(`Its local server stopped. Your saved stories are safe.\n\n${log}`));
   for (let tries = 0; tries < 150 && !quitting; tries++) {
     const up = await fetch(`${origin}/api/write`).then((r) => r.ok, () => false);
@@ -52,6 +55,8 @@ async function startServer() {
       // Soon after opening, then hourly for an app that stays open for days. The server skips it until a day has passed.
       setTimeout(backUp, 30_000);
       setInterval(backUp, 3_600_000);
+      setTimeout(lookForUpdate, 8000);
+      setInterval(lookForUpdate, 6 * 3_600_000);
       return;
     }
     await new Promise((resolve) => setTimeout(resolve, 200));
@@ -59,12 +64,14 @@ async function startServer() {
   throw new Error("Its local server didn't answer within 30 seconds.");
 }
 
-const backUp = () =>
-  fetch(`${origin}/api/backup`, {
+const tell = (address, action) =>
+  fetch(`${origin}${address}`, {
     method: "POST",
     headers: { origin, "Content-Type": "application/json" },
-    body: JSON.stringify({ action: "daily" }),
+    body: JSON.stringify({ action }),
   }).catch(() => {});
+const backUp = () => tell("/api/backup", "daily");
+const lookForUpdate = () => tell("/api/update", "routine");
 
 let awake = null;
 /** Keeps the computer from falling asleep during a reply or download, such as one started from a phone. */
@@ -98,8 +105,12 @@ async function confirmClose(event) {
     });
     if (response === 0) return;
   }
+  await closeEverything();
+}
+
+async function closeEverything(last) {
   quitting = true;
-  window.hide();
+  window?.hide();
   // Ends Ollama, which hands the graphics memory back to other programs.
   const ended = await fetch(`${origin}/api/models?closing`, { method: "DELETE", headers: { origin }, signal: AbortSignal.timeout(8000) })
     .then((r) => r.ok, () => false);
@@ -107,10 +118,26 @@ async function confirmClose(event) {
   if (!ended && server?.pid && process.platform === "win32") {
     await new Promise((resolve) => execFile("taskkill", ["/F", "/T", "/PID", String(server.pid)], { windowsHide: true }, resolve));
   }
+  await last?.();
   app.quit();
   // In case something still holds the app open.
   setTimeout(() => app.exit(), 4000);
 }
+
+/** Closes everything, then runs the new version's installer, which replaces this copy and opens it again. */
+const update = (installer) =>
+  quitting ||
+  closeEverything(
+    () =>
+      new Promise((resolve) => {
+        const setup = spawn(installer, ["--updated", "/S", "--force-run"], { detached: true, stdio: "ignore" });
+        setup.once("spawn", () => resolve(setup.unref()));
+        setup.once("error", () => {
+          dialog.showErrorBox("Story Writer couldn't update", "Windows didn't start the installer. Open Story Writer and try again.");
+          resolve();
+        });
+      }),
+  );
 
 function openWindow() {
   window = new BrowserWindow({ width: 1200, height: 860, minWidth: 380, minHeight: 500, backgroundColor: "#1a1613" });

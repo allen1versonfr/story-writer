@@ -20,5 +20,5 @@ nsis:
   perMachine: false
   createDesktopShortcut: always
   deleteAppDataOnUninstall: false
-  artifactName: Story-Writer-Setup-${version}.exe
+  artifactName: Story-Writer-Setup.exe
 publish: null

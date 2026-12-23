@@ -131,6 +131,8 @@ progress { width: 100%; height: 0.6rem; accent-color: var(--lamp); }
 .from-folder > label { width: 100%; }
 .mega { display: grid; gap: 0.75rem; width: 100%; }
 .setup-banner { display: grid; gap: 0.75rem; justify-items: start; padding: 1rem clamp(1rem, 4vw, 3rem); background: var(--sheet); border-bottom: 1px solid var(--rule); }
+.update-notice { display: flex; flex-wrap: wrap; align-items: center; gap: 0 1.25rem; padding: 0.25rem clamp(1rem, 4vw, 3rem); background: var(--sheet); border-bottom: 1px solid var(--rule); }
+.release-notes { white-space: pre-line; }
 .prose > p + p, .prose > p + figure + p { margin-top: 1em; }
 .prose figure { float: right; clear: right; width: 15rem; margin: 0.4rem 0 1rem 1.5rem; }
 .prose figure.choosing { float: none; width: 100%; margin: 1rem 0; }

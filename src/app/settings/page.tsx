@@ -4,6 +4,7 @@ import { connection } from "next/server";
 import { BackupSection } from "@/components/BackupSection";
 import { ModelSection } from "@/components/ModelSection";
 import { PhoneSection } from "@/components/PhoneSection";
+import { UpdateSection } from "@/components/UpdateSection";
 import { PHONE_HEADER } from "@/lib/phone";
 import { publicModel } from "@/lib/settings";
 import { getSettings } from "@/lib/store";
@@ -31,6 +32,7 @@ export default async function Page() {
       />
       {!onPhone && <PhoneSection />}
       {!onPhone && <BackupSection />}
+      {!onPhone && <UpdateSection />}
     </div>
   );
 }

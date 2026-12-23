@@ -4,7 +4,7 @@ Write long, character-based stories with AI that runs on your own computer, or w
 
 ## Install
 
-Run `Story-Writer-Setup-<version>.exe`. It adds a desktop shortcut and needs nothing else. The installer isn't signed,
+Run `Story-Writer-Setup.exe` from [Releases](https://github.com/allen1versonfr/story-writer/releases/latest). It adds a desktop shortcut and needs nothing else. The installer isn't signed,
 so if you download it, Windows may ask you to confirm: choose **More info**, then **Run anyway**.
 
 ## First start
@@ -71,6 +71,9 @@ for 15 minutes. The connection isn't encrypted, so use it only on Wi-Fi you trus
 In the installed app, choose **File > Open data folder**. When run from source, it's the `data` folder here. It holds
 your stories, photos and any API key as plain files, so don't share it. Updating or uninstalling the app leaves it alone.
 
+The installed app checks GitHub for a new version after opening and every six hours. **Settings > Updates** installs it: the
+download must match GitHub's checksum, your data is backed up first, and the app closes and opens again.
+
 The installed app backs up chats, characters and photos once a day and keeps the ten newest backups. **Settings > Backups**
 restores one, or moves them to another drive or a synced folder, which is what protects you if this drive breaks. API keys
 and phone codes are left out of backups.
@@ -81,7 +84,12 @@ Needs [Node.js](https://nodejs.org) 24 or newer.
 
 - `npm install`, then `npm run dev` and open http://localhost:3000
 - `npm run exe` builds the installer into `dist`
+- `npm run release` tests, builds and publishes the version in `package.json` as a GitHub release, with its notes from
+  `CHANGELOG.md`. Installed copies then offer it as an update
 - `npm test`, `npm run typecheck`, `npm run lint`
 - `npm run dev:test` runs on port 3100 with separate data, and `npm run fake-ai` gives it a stand-in for the AI
 
 The style rules are in `DESIGN.md`.
+
+The installer includes [ffmpeg](https://ffmpeg.org) 6.1.1 (GPL 3, with its license beside it), built by
+[gyan.dev](https://www.gyan.dev/ffmpeg/builds/). Its [source code](https://ffmpeg.org/releases/ffmpeg-6.1.1.tar.xz) is available from ffmpeg.org.

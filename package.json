@@ -1,6 +1,6 @@
 {
   "name": "story-writer",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "private": true,
   "scripts": {
     "dev": "next dev -H 127.0.0.1 -p 3000",
@@ -11,7 +11,8 @@
     "typecheck": "tsc --noEmit",
     "dev:test": "node tests/dev.mjs",
     "fake-ai": "node tests/fake-ai.ts",
-    "exe": "node scripts/build-exe.mjs"
+    "exe": "node scripts/build-exe.mjs",
+    "release": "node scripts/release.mjs"
   },
   "dependencies": {
     "@fontsource-variable/literata": "^5.3.1",

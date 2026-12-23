@@ -93,3 +93,23 @@ export type ImportState = {
   note: string;
   error: string;
 };
+
+export type UpdateState = {
+  current: string;
+  step: "idle" | "checking" | "downloading" | "installing";
+  available: boolean;
+  latest: string;
+  notes: string;
+  /** The release on GitHub. */
+  page: string;
+  size: number;
+  /** From 0 to 1, while downloading. */
+  progress: number;
+  /** When GitHub was last asked, or 0. */
+  checked: number;
+  error: string;
+  /** Whether it checks on its own. */
+  auto: boolean;
+  /** False for a copy that Setup didn't install, or a release without an installer. */
+  canInstall: boolean;
+};

@@ -5,6 +5,7 @@ import "@fontsource-variable/literata/wght-italic.css";
 import "./globals.css";
 import { Nav } from "@/components/Nav";
 import { SetupBanner } from "@/components/SetupBanner";
+import { UpdateNotice } from "@/components/UpdateNotice";
 
 export const metadata: Metadata = {
   title: { default: "Story Writer", template: "%s | Story Writer" },
@@ -22,6 +23,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <Nav />
         </header>
         <SetupBanner />
+        <UpdateNotice />
         <main>{children}</main>
       </body>
     </html>

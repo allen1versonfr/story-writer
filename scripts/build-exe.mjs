@@ -1,4 +1,4 @@
-// Builds dist/Story-Writer-Setup-<version>.exe. Extra arguments go to electron-builder ("--dir" skips the installer).
+// Builds dist/Story-Writer-Setup.exe. Extra arguments go to electron-builder ("--dir" skips the installer).
 import { execSync, spawn } from "node:child_process";
 import { cpSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
