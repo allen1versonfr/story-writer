@@ -3,9 +3,7 @@ export type Request = { key: string; name: string; text: string; size: boolean }
 
 const MOST = 20;
 
-/** Photos may show real people, so sizes of these are never asked for. Lengths such as "hip-length hair" are fine. */
-const PRIVATE =
-  /\b(busts?|breasts?|boobs?|boobies|tits?|titties|cups? size|bra size|chest(?!nut| hair)|hips?(?![- ]length)|butts?|buttocks|booty|ass|arse|bum|behind|rear|glutes|bottoms?(?! (lip|lashes|teeth|eyelid))|cleavage|nipples?|crotch|groin|genitals?|penis|cock|dick|vagina|pussy)\b/i;
+
 
 const SIZE = /\b(lengths?|sizes?|heights?|widths?|weights?|depths?|thickness|diameter|circumference|measure\w*|inch(es)?|feet|foot size|cm|centimet(er|re)s?|how (long|tall|big|wide|thick|heavy|high|small|short))\b/i;
 
