@@ -117,8 +117,14 @@ export async function saveStory(form: FormData) {
       characterIds: form.getAll("characterIds").map(Number),
       personalities: personalitiesIn(form),
       showPictures: form.has("showPictures") ? 1 : 0,
+      creativity: Number(text(form, "creativity")) || undefined,
     }),
   );
+}
+
+/** Starts a new chat that shares this one's story up to and including this part. */
+export async function branchChat(partId: number) {
+  return change(() => store.branchStory(partId));
 }
 
 /** Starts a chat named after its first message. */

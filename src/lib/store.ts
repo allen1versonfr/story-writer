@@ -1,6 +1,8 @@
 import { mkdirSync, renameSync } from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { branchTitle } from "./chat-title.ts";
+import { USUAL } from "./creativity.ts";
 import { DEFAULT_MODELS, ONLINE_EXTRAS } from "./models.ts";
 import { NO_TASTE } from "./taste.ts";
 import type { AiSettings, Alternate, BackupPlan, Character, Fact, Found, MasterPrompt, Part, Photo, Picture, Story, StoryPrompt, StorySummary, Taste } from "./types.ts";
@@ -115,6 +117,7 @@ const ADDED_COLUMNS = [
   // The reply as the AI wrote it, kept after an edit until the app has learned from the difference.
   ["parts", "text_before", "TEXT"],
   ["stories", "show_pictures", "INTEGER NOT NULL DEFAULT 1"],
+  ["stories", "creativity", "INTEGER NOT NULL DEFAULT 3"],
   ["stories", "memory", "TEXT NOT NULL DEFAULT ''"],
   ["stories", "memory_upto", "INTEGER NOT NULL DEFAULT 0"],
   ["stories", "memory_state", "TEXT NOT NULL DEFAULT ''"],
@@ -299,7 +302,7 @@ export function getStory(id: number): Story | null {
   const story = db()
     .prepare(
       `SELECT id, title, prompt_id AS promptId, draft_instruction AS draftInstruction, reply_words AS replyWords, spent,
-         show_pictures AS showPictures, memory, memory_upto AS memoryUpto, memory_state AS memoryState
+         show_pictures AS showPictures, creativity, memory, memory_upto AS memoryUpto, memory_state AS memoryState
        FROM stories WHERE id = ?`,
     )
     .get(id) as Omit<Story, "characterIds" | "personalities" | "parts"> | undefined;
@@ -330,18 +333,18 @@ export function getStory(id: number): Story | null {
   };
 }
 
-export function saveStory(id: number | null, s: Pick<Story, "title" | "promptId" | "characterIds" | "showPictures"> & Partial<Pick<Story, "personalities">>): number {
+export function saveStory(id: number | null, s: Pick<Story, "title" | "promptId" | "characterIds" | "showPictures"> & Partial<Pick<Story, "personalities" | "creativity">>): number {
   return transaction(() => {
     let storyId = id;
     if (storyId === null) {
       const added = db()
-        .prepare("INSERT INTO stories (title, prompt_id, show_pictures, updated_at) VALUES (?, ?, ?, ?)")
-        .run(s.title, s.promptId, s.showPictures, Date.now());
+        .prepare("INSERT INTO stories (title, prompt_id, show_pictures, creativity, updated_at) VALUES (?, ?, ?, ?, ?)")
+        .run(s.title, s.promptId, s.showPictures, s.creativity ?? USUAL, Date.now());
       storyId = Number(added.lastInsertRowid);
     } else {
       const changed = db()
-        .prepare("UPDATE stories SET title = ?, prompt_id = ?, show_pictures = ?, updated_at = ? WHERE id = ?")
-        .run(s.title, s.promptId, s.showPictures, Date.now(), storyId);
+        .prepare("UPDATE stories SET title = ?, prompt_id = ?, show_pictures = ?, creativity = coalesce(?, creativity), updated_at = ? WHERE id = ?")
+        .run(s.title, s.promptId, s.showPictures, s.creativity ?? null, Date.now(), storyId);
       if (!changed.changes) throw new Error("This story no longer exists.");
       db().prepare("DELETE FROM story_characters WHERE story_id = ?").run(storyId);
       db().prepare("DELETE FROM story_personalities WHERE story_id = ?").run(storyId);
@@ -354,6 +357,40 @@ export function saveStory(id: number | null, s: Pick<Story, "title" | "promptId"
     );
     for (const [characterId, choice] of Object.entries(s.personalities ?? {})) pick.run(storyId, choice, Number(characterId));
     return storyId;
+  });
+}
+
+/**
+ * Copies a chat up to and including this part into a new one, and returns its id. What the parts cost stays with the
+ * first chat. Notes come along only if they don't tell of anything later.
+ */
+export function branchStory(partId: number): number {
+  const from = getPart(partId)?.storyId;
+  if (from === undefined) throw new Error("This message no longer exists.");
+  return transaction(() => {
+    const titles = db().prepare("SELECT title FROM stories").all().map((row) => String(row.title));
+    const title = branchTitle(String(db().prepare("SELECT title FROM stories WHERE id = ?").get(from)!.title), titles);
+    const added = db()
+      .prepare(
+        `INSERT INTO stories (title, prompt_id, reply_words, show_pictures, creativity, updated_at)
+         SELECT ?, prompt_id, reply_words, show_pictures, creativity, ? FROM stories WHERE id = ?`,
+      )
+      .run(title, Date.now(), from);
+    const to = Number(added.lastInsertRowid);
+    db().prepare("INSERT INTO story_characters SELECT ?, character_id FROM story_characters WHERE story_id = ?").run(to, from);
+    db().prepare("INSERT INTO story_personalities SELECT ?, character_id, personality_id FROM story_personalities WHERE story_id = ?").run(to, from);
+    const copyPart = db().prepare("INSERT INTO parts (story_id, instruction, text, cost, cost_exact) SELECT ?, instruction, text, 0, 1 FROM parts WHERE id = ?");
+    const copyPictures = db().prepare("INSERT INTO pictures SELECT ?, photo_id, paragraph FROM pictures WHERE part_id = ?");
+    const copyNotes = db().prepare(
+      "UPDATE stories SET (memory, memory_upto, memory_state) = (SELECT memory, ?, memory_state FROM stories WHERE id = ?) WHERE id = ?",
+    );
+    const { upto } = db().prepare("SELECT memory_upto AS upto FROM stories WHERE id = ?").get(from) as { upto: number };
+    for (const { id } of db().prepare("SELECT id FROM parts WHERE story_id = ? AND id <= ? ORDER BY id").all(from, partId)) {
+      const copy = Number(copyPart.run(to, id).lastInsertRowid);
+      copyPictures.run(copy, id);
+      if (id === upto) copyNotes.run(copy, from, to);
+    }
+    return to;
   });
 }
 

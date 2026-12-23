@@ -4,11 +4,12 @@ import Link from "next/link";
 import { useState } from "react";
 import { saveStory } from "@/app/actions";
 import type { Character, MasterPrompt, Story } from "@/lib/types";
+import { Creativity } from "./Creativity";
 import { EditorForm } from "./EditorForm";
 import { Personalities } from "./Personalities";
 
 type Props = {
-  story: Pick<Story, "id" | "title" | "promptId" | "characterIds" | "personalities" | "showPictures">;
+  story: Pick<Story, "id" | "title" | "promptId" | "characterIds" | "personalities" | "showPictures" | "creativity">;
   characters: Pick<Character, "id" | "name" | "everywhere" | "alternates">[];
   prompts: Pick<MasterPrompt, "id" | "title">[];
 };
@@ -55,6 +56,7 @@ export function StoryForm({ story, characters, prompts }: Props) {
         ))}
       </fieldset>
       <Personalities cast={characters.filter((c) => c.everywhere === 1 || cast.includes(c.id))} chosen={chosen} onChange={setChosen} />
+      <Creativity saved={story.creativity} />
       <label className="check">
         <input type="checkbox" name="showPictures" defaultChecked={story.showPictures === 1} />
         Show character photos and videos in new replies

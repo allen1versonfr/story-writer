@@ -2,10 +2,11 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { deletePart, keepMessage, updatePart } from "@/app/actions";
+import { branchChat, deletePart, keepMessage, updatePart } from "@/app/actions";
 import { dollars } from "@/lib/cost";
 import type { Part } from "@/lib/types";
 import { DeleteButton } from "./DeleteButton";
+import { readAloud, stopReading, useReadAloud } from "./readAloud";
 import { Rewrite } from "./Rewrite";
 import type { StoryPhoto } from "./StoryPicture";
 import { StoryText } from "./StoryText";
@@ -25,6 +26,8 @@ export function Exchange({ part, number, photos, onRetry }: Props) {
   const [text, setText] = useState(part.text);
   const [rewriting, setRewriting] = useState(false);
   const { busy, error, setError, run } = useAction();
+  const { partId: reading, voices } = useReadAloud();
+  const isRead = reading === part.id;
 
   async function findPhotos() {
     setFinding(true);
@@ -79,6 +82,7 @@ export function Exchange({ part, number, photos, onRetry }: Props) {
                 type="button"
                 className="quiet"
                 onClick={() => {
+                  if (isRead) stopReading();
                   setText(part.text);
                   setEditing(true);
                 }}
@@ -90,6 +94,24 @@ export function Exchange({ part, number, photos, onRetry }: Props) {
                   Try again
                 </button>
               )}
+              {(voices.length > 0 || isRead) && (
+                <button type="button" className="quiet" onClick={() => (isRead ? stopReading() : readAloud(part.id, part.text))}>
+                  {isRead ? "Stop reading" : "Read aloud"}
+                </button>
+              )}
+              <button
+                type="button"
+                className="quiet"
+                disabled={busy}
+                onClick={() =>
+                  run(
+                    () => branchChat(part.id),
+                    (id) => router.push(`/stories/${id}`),
+                  )
+                }
+              >
+                Branch from here
+              </button>
               {part.pictures.length === 0 && photos.some((photo) => photo.note) && (
                 <button type="button" className="quiet" disabled={finding} onClick={findPhotos}>
                   {finding ? "Looking for photos that fit" : "Find photos"}

@@ -1,6 +1,8 @@
 import { castOf } from "./cast.ts";
 import { askOnce, type Finish, type Message, streamReply } from "./ai.ts";
 import { actualCost, estimateTokens, maxReplyTokens } from "./cost.ts";
+import { temperatureOf } from "./creativity.ts";
+import { IDEA_WORDS, ideaMessages, IDEAS_SCHEMA, readIdeas } from "./ideas.ts";
 import { readyModel } from "./ollama.ts";
 import { learnFrom } from "./learn.ts";
 import { isNoting, startNotes, stopNotes } from "./memory.ts";
@@ -129,6 +131,36 @@ export async function rewritePassage(partId: number, text: string, start: number
   });
 }
 
+/** Suggests three ways on from the end of a chat, other than those already seen. */
+export async function suggestIdeas(storyId: number, seen: string[], gone: AbortSignal): Promise<string[]> {
+  await stopNotes();
+  return exclusively(storyId, async ({ signal }) => {
+    const story = store.getStory(storyId);
+    const last = story?.parts.at(-1);
+    if (!story || !last) throw new Error("Write the first scene, then ask for ideas.");
+    const settings = await readyModel(store.getSettings().writing);
+    const prompt = buildPrompt({
+      masterPrompt: store.listPrompts().find((p) => p.id === story.promptId) ?? null,
+      characters: castOf(store.listCharacters(), story.characterIds, story.personalities),
+      taste: tasteText(store.getTaste()),
+      facts: store.listFacts(),
+      memory: { text: story.memory, upto: story.memoryUpto },
+      parts: story.parts,
+      instruction: "",
+      // Room for the suggestions seen before, which take the place of the longer instructions for a scene.
+      words: IDEA_WORDS * 3,
+      context: settings.context,
+    });
+    if (prompt.tooLong) throw new Error(TOO_LONG);
+    // Without some chance, asking twice would bring the same ideas.
+    const reply = await askOnce(settings, ideaMessages(prompt, seen), IDEA_WORDS * 3, AbortSignal.any([signal, gone]), IDEAS_SCHEMA, 0.9);
+    store.addCost(last.id, reply);
+    const ideas = readIdeas(reply.json);
+    if (ideas.length === 0) throw new Error("No usable ideas came back. Try again.");
+    return ideas;
+  });
+}
+
 /** Asks for the next part and saves it. Text that arrived before a stop or failure is saved too: it was paid for. */
 export async function writeNextPart(
   storyId: number,
@@ -211,7 +243,7 @@ async function write(
     const messages: Message[] = [...prompt.turns];
     if (prompt.system) messages.unshift({ role: "system", content: prompt.system });
     const listen = async (messages: Message[], most = maxReplyTokens(words)) => {
-      const reply = streamReply(settings, messages, most, controller.signal);
+      const reply = streamReply(settings, messages, most, controller.signal, undefined, temperatureOf(story.creativity));
       for (let next = await reply.next(); ; next = await reply.next()) {
         if (next.done) return next.value;
         text += next.value;

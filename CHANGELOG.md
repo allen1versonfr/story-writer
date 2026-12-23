@@ -2,6 +2,17 @@
 
 Each version's section becomes its release notes on GitHub and in **Settings > Updates**.
 
+## [0.10.0] - 2026-12-23
+
+### Added
+- **Branch from here** under a reply starts a new chat with the story up to that point. The first chat stays as it was.
+- **Get ideas** by the message box suggests three ways the story could go on. Pressing one puts it in the box, where you can
+  change it before sending.
+- **Chat settings > Creativity** sets how predictable or surprising each chat's writing is. Chats start in the middle, which is
+  how they were written until now.
+- **Read aloud** under a reply reads it with the voices built into your computer or phone. **Settings > Read aloud** sets the
+  voice and speed, and can start each new reply by itself.
+
 ## [0.9.2] - 2026-12-23
 
 ### Fixed

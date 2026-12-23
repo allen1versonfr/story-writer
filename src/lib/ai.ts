@@ -26,7 +26,7 @@ async function explain(response: Response, apiKey: string): Promise<string> {
   return `The AI service refused the request (${response.status}). ${detail}`.trim();
 }
 
-function ollamaRequest(settings: ModelSettings, messages: Message[], maxTokens: number, schema?: object) {
+function ollamaRequest(settings: ModelSettings, messages: Message[], maxTokens: number, schema?: object, temperature?: number) {
   return {
     path: "/api/chat",
     body: {
@@ -39,12 +39,17 @@ function ollamaRequest(settings: ModelSettings, messages: Message[], maxTokens: 
       shift: false,
       ...(schema && { format: schema }),
       // Judging and sorting should come out the same every time. Only stories need surprises.
-      options: { num_ctx: settings.context, num_predict: maxTokens, ...(schema && { temperature: 0 }) },
+      options: {
+        num_ctx: settings.context,
+        num_predict: maxTokens,
+        ...(schema && { temperature: 0 }),
+        ...(temperature !== undefined && { temperature, min_p: 0.05 }),
+      },
     },
   };
 }
 
-function openAiRequest(settings: ModelSettings, messages: Message[], maxTokens: number) {
+function openAiRequest(settings: ModelSettings, messages: Message[], maxTokens: number, temperature?: number) {
   return {
     path: "/chat/completions",
     body: {
@@ -61,6 +66,7 @@ function openAiRequest(settings: ModelSettings, messages: Message[], maxTokens: 
       stream: true,
       stream_options: { include_usage: true },
       max_completion_tokens: maxTokens,
+      ...(temperature !== undefined && { temperature }),
       ...(settings.reasoning && { reasoning_effort: settings.reasoning }),
     },
   };
@@ -73,11 +79,13 @@ export async function* streamReply(
   maxTokens: number,
   signal: AbortSignal,
   schema?: object,
+  /** Higher is more surprising. Left out, the model uses its own. */
+  temperature?: number,
 ): AsyncGenerator<string, Finish> {
   const { path, body } =
     settings.service === "ollama"
-      ? ollamaRequest(settings, messages, maxTokens, schema)
-      : openAiRequest(settings, messages, maxTokens);
+      ? ollamaRequest(settings, messages, maxTokens, schema, temperature)
+      : openAiRequest(settings, messages, maxTokens, temperature);
   let response: Response;
   try {
     response = await fetch(`${settings.baseUrl}${path}`, {
@@ -108,19 +116,21 @@ export function findJson(text: string): unknown {
   }
 }
 
-/** Asks one question and waits for the whole answer. The schema is enforced by Ollama and only suggested elsewhere. */
+/** Asks one question, or a question at the end of a chat, and waits for the whole answer. The schema is enforced by Ollama and only suggested elsewhere. */
 export async function askOnce(
   settings: ModelSettings,
-  message: Message,
+  message: Message | Message[],
   maxTokens: number,
   signal: AbortSignal,
   schema?: object,
+  temperature?: number,
 ) {
-  const reply = streamReply(settings, [message], maxTokens, signal, schema);
+  const messages = [message].flat();
+  const reply = streamReply(settings, messages, maxTokens, signal, schema, temperature);
   let text = "";
   let next = await reply.next();
   for (; !next.done; next = await reply.next()) text += next.value;
-  const guessIn = (message.images?.length ?? 0) * PHOTO_TOKENS + estimateTokens(message.content);
+  const guessIn = messages.reduce((sum, m) => sum + (m.images?.length ?? 0) * PHOTO_TOKENS + estimateTokens(m.content), 0);
   return { text: text.trim(), json: findJson(text), ...actualCost(settings, guessIn, text, next.value.usage) };
 }
 

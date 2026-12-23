@@ -4,9 +4,12 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { dollars, estimate, estimateExtras } from "@/lib/cost";
+import { IDEA_WORDS } from "@/lib/ideas";
 import { shortName } from "@/lib/models";
 import { buildPrompt, promptText, TOO_LONG } from "@/lib/prompt";
 import type { Character, Fact, MasterPrompt, Part, PublicModel } from "@/lib/types";
+import { Ideas } from "./Ideas";
+import { allowReading } from "./readAloud";
 import { startReply, stopReply, useReplies } from "./liveReplies";
 import { useAwake } from "./useAwake";
 import { useModelStatus } from "./useModelStatus";
@@ -43,6 +46,7 @@ export function Composer(props: Props) {
   const [typed, setTyped] = useState<string | null>(null);
   const [words, setWords] = useState(savedWords);
   const [creating, setCreating] = useState(false);
+  const [asking, setAsking] = useState(false);
   const { status } = useModelStatus("writing");
   const awake = useAwake();
   const box = useRef<HTMLTextAreaElement>(null);
@@ -57,7 +61,7 @@ export function Composer(props: Props) {
   const model = shortName(status?.active ?? settings.model);
   const online = settings.service === "online";
   // While the model is still being checked, sending is fine: the server checks it again.
-  const ready = awake && (!status || status.active !== null) && !prompt.tooLong && !writing && !busy && !creating;
+  const ready = awake && (!status || status.active !== null) && !prompt.tooLong && !writing && !busy && !creating && !asking;
 
   useEffect(() => {
     if (!isTouch()) box.current?.focus();
@@ -72,6 +76,7 @@ export function Composer(props: Props) {
 
   async function send() {
     if (!ready) return;
+    allowReading();
     let id = chatId ?? null;
     if (id === null && create) {
       setCreating(true);
@@ -110,6 +115,20 @@ export function Composer(props: Props) {
         <p role="alert">
           {status.problem} <Link href="/settings">Open Settings</Link>
         </p>
+      )}
+      {chatId !== undefined && parts.length > 0 && !writing && (!busy || asking) && (
+        <Ideas
+          // Old ideas don't fit a story that has moved on.
+          key={`${parts.at(-1)!.id} ${parts.at(-1)!.text.length}`}
+          chatId={chatId}
+          price={online ? estimate(settings, promptText(prompt), IDEA_WORDS).likely : 0}
+          disabled={!awake || status?.active === null}
+          onAsking={setAsking}
+          onPick={(idea) => {
+            setTyped(idea);
+            if (!isTouch()) box.current?.focus();
+          }}
+        />
       )}
       <textarea
         aria-label="Your message"

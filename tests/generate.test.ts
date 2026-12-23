@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, before, test } from "node:test";
 import { cost, dollars, estimate } from "../src/lib/cost.ts";
-import { findRun, rewritePassage, runReply, stopWriting, writeNextPart } from "../src/lib/generate.ts";
+import { findRun, rewritePassage, runReply, stopWriting, suggestIdeas, writeNextPart } from "../src/lib/generate.ts";
 import { changedText, hopefuls } from "../src/lib/learn.ts";
 import { DEFAULT_MODELS } from "../src/lib/models.ts";
 import { ollamaEnv } from "../src/lib/ollama-program.ts";
@@ -274,4 +274,36 @@ test("a selected passage is rewritten in place, with the space around it kept", 
 test("Ollama is started with compressed chat memory, unless its owner chose otherwise", () => {
   assert.deepEqual(ollamaEnv({ NODE_ENV: "test", PATH: "x" }), { NODE_ENV: "test", PATH: "x", OLLAMA_KV_CACHE_TYPE: "q8_0" });
   assert.equal(ollamaEnv({ NODE_ENV: "test", OLLAMA_KV_CACHE_TYPE: "f16" }).OLLAMA_KV_CACHE_TYPE, "f16");
+});
+
+test("creativity reaches the model, and the middle setting sends nothing", async () => {
+  const optionsFor = async (creativity: number) => {
+    const id = store.saveStory(null, { title: "T", promptId: null, characterIds: [], showPictures: 0, creativity });
+    const from = seen.length;
+    await writeNextPart(id, "Go", 200, () => {});
+    return seen.slice(from).find(({ body }) => body.messages && !body.format)!.body;
+  };
+  useOllama("writer:latest");
+  const bold = (await optionsFor(5)).options as Record<string, number>;
+  assert.deepEqual([bold.temperature, bold.min_p], [1.2, 0.05]);
+  assert.equal("temperature" in ((await optionsFor(3)).options as object), false);
+  use("normal");
+  assert.equal((await optionsFor(1)).temperature, 0.4);
+  assert.equal("temperature" in (await optionsFor(3)), false);
+});
+
+test("ideas see the whole chat, skip earlier ones and change nothing in it", async () => {
+  useOllama("writer:latest");
+  const id = newStory();
+  await assert.rejects(suggestIdeas(id, [], new AbortController().signal), /first scene/);
+  store.addPart(id, { instruction: "Start", text: "The harbor was dark.", cost: 0, costExact: 1 });
+  const before = store.getStory(id);
+  const ideas = await suggestIdeas(id, ["A storm hits."], new AbortController().signal);
+  assert.deepEqual(ideas, ["Mara opens the hatch.", "The tide turns early.", "Tobin has the key."]);
+  const { body } = seen.at(-1)!;
+  const sent = JSON.stringify(body.messages);
+  for (const text of [/Always past tense/, /The harbor was dark/, /A storm hits/]) assert.match(sent, text);
+  assert.doesNotMatch(sent, /HOW TO REPLY/);
+  assert.equal((body.options as Record<string, number>).temperature, 0.9);
+  assert.deepEqual(store.getStory(id), before);
 });

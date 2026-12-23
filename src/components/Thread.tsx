@@ -6,6 +6,7 @@ import { shortName } from "@/lib/models";
 import type { Part, PublicModel } from "@/lib/types";
 import { Exchange } from "./Exchange";
 import { joinReply, startReply, stopReply, useReplies } from "./liveReplies";
+import { readAloud, stopReading, useReadAloud } from "./readAloud";
 import type { StoryPhoto } from "./StoryPicture";
 import { StoryText } from "./StoryText";
 import { useModelStatus } from "./useModelStatus";
@@ -65,6 +66,20 @@ export function Thread({ chatId, parts, photos, words, settings, busy }: Props) 
     return () => clearInterval(timer);
   }, [elsewhere, chatId, router]);
 
+  const { error: readingError, reading: voice } = useReadAloud();
+  const followed = useRef(false);
+
+  useEffect(() => {
+    if (writing) followed.current = true;
+    else if (followed.current) {
+      followed.current = false;
+      // A reply that was stopped is probably not the one to listen to.
+      if (voice.auto && live?.status === "done" && live.partId !== null && !live.note.startsWith("Stopped")) readAloud(live.partId, live.text);
+    }
+  }, [writing, live, voice.auto]);
+
+  useEffect(() => stopReading, []);
+
   const notePlace = () => void (reading.current = placeIn(box.current!));
   const keepPlace = () => returnTo(box.current!, reading.current);
 
@@ -111,6 +126,7 @@ export function Thread({ chatId, parts, photos, words, settings, busy }: Props) 
           </p>
         </article>
       )}
+      {readingError && <p role="alert">{readingError}</p>}
       {elsewhere && (
         <p role="status" className="muted">
           Still working on this chat. <button type="button" onClick={() => stopReply(chatId)}>Stop</button>

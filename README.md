@@ -35,6 +35,10 @@ billed by that service; the app shows an estimate first and the actual cost afte
 3. In **Chats**, pick who is in it and type. Say what happens next, or ask something about the story. **Carry on** with
    an empty box continues it. Each chat keeps its own characters, master prompt and history.
 
+**Get ideas** suggests three ways to go on and puts the one you press in the message box. **Branch from here** under a reply
+starts a new chat from that point and keeps the first one. **Chat settings > Creativity** goes from steady to surprising.
+**Read aloud** uses the voices built into the device you are on, so nothing is sent anywhere; choose one in **Settings**.
+
 Short videos work the same way, from files or MEGA. They are converted to MP4 with [ffmpeg](https://ffmpeg.org), which comes
 with the app, and only the first minute is kept. The vision model sees four moments of each. In a story they play when pressed.
 

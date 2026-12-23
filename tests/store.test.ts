@@ -91,3 +91,40 @@ test("each chat picks a personality, and deleting it goes back to the usual one"
   store.saveAlternates(mara, [old]);
   assert.deepEqual([personality(one), find(mara).alternates, find(tobin).alternates.length], ["", [old], 1]);
 });
+
+test("a branch copies the chat up to a reply and leaves the first one alone", () => {
+  const ana = person("Ana");
+  store.saveAlternates(ana, [{ id: null, name: "Young", notes: "Reckless" }]);
+  const young = store.listCharacters().find((c) => c.id === ana)!.alternates[0].id;
+  store.addPhoto(ana, "branch.jpg", "branch.jpg");
+  const photoId = store.listPhotos(ana)[0].id;
+  const id = store.saveStory(null, { title: "Tides", promptId: null, characterIds: [ana], personalities: { [ana]: young }, showPictures: 0, creativity: 5 });
+  const [one, two, three] = ["One", "Two", "Three"].map((text) => store.addPart(id, { instruction: `Say ${text}`, text, cost: 0.5, costExact: 1 }));
+  store.addPictures(one, [{ photoId, paragraph: 0 }]);
+  store.saveNotes(id, "Notes on one", one);
+  const before = store.getStory(id);
+
+  const branch = store.getStory(store.branchStory(two))!;
+  assert.deepEqual(branch.parts.map((p) => [p.instruction, p.text, p.cost]), [["Say One", "One", 0], ["Say Two", "Two", 0]]);
+  assert.deepEqual([branch.title, branch.spent, branch.creativity, branch.showPictures], ["Tides (branch 1)", 0, 5, 0]);
+  assert.deepEqual([branch.characterIds, branch.personalities], [[ana], { [ana]: young }]);
+  assert.deepEqual(branch.parts[0].pictures, [{ photoId, paragraph: 0 }]);
+  assert.deepEqual([branch.memory, branch.memoryUpto], ["Notes on one", branch.parts[0].id]);
+  assert.deepEqual(store.getStory(id), before);
+
+  store.saveNotes(id, "Notes on all three", three);
+  const early = store.getStory(store.branchStory(two))!;
+  assert.deepEqual([early.title, early.memory, early.memoryUpto], ["Tides (branch 2)", "", 0], "notes on later parts would give them away");
+  store.deleteStory(id);
+  assert.equal(store.getStory(branch.id)!.parts.length, 2);
+  assert.throws(() => store.branchStory(two), /no longer exists/);
+});
+
+test("creativity starts in the middle and survives a save that doesn't mention it", () => {
+  const base = { title: "T", promptId: null, characterIds: [], showPictures: 1 };
+  const id = store.saveStory(null, base);
+  assert.equal(store.getStory(id)!.creativity, 3);
+  store.saveStory(id, { ...base, creativity: 4 });
+  store.saveStory(id, base);
+  assert.equal(store.getStory(id)!.creativity, 4);
+});

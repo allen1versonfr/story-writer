@@ -190,6 +190,11 @@ body:has(.chat) main { flex: 1; min-height: 0; padding: 0; }
 .composer select { width: auto; }
 .price { flex: 1; color: var(--muted); }
 .sent { display: grid; gap: 0.75rem; padding-bottom: 0.75rem; }
+.ideas { display: grid; gap: 0.25rem; }
+.ideas ul { display: grid; gap: 0.5rem; }
+/* Story text, so it is set like the story. */
+.ideas li button { width: 100%; justify-content: start; text-align: start; font-family: var(--book); }
+input[type="range"] { padding: 0; border: 0; background: transparent; accent-color: var(--lamp); cursor: pointer; }
 
 @media (max-width: 760px) {
   .chat { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
@@ -228,6 +233,10 @@ body:has(.chat) main { flex: 1; min-height: 0; padding: 0; }
   .composer select { order: 3; background: var(--room); border-color: transparent; padding-left: 0; color: var(--muted); }
   .composer > details { order: 4; }
   .price { order: 5; }
+  /* The button shares a line with the reply length, and the ideas sit above the message box. */
+  .ideas { display: contents; }
+  .ideas ul, .ideas > p { flex-basis: 100%; margin-bottom: 0.25rem; }
+  .ideas > .row { order: 3; gap: 0 0.75rem; }
   .price.free { display: none; }
   .conversation:has(.setup[open]) .composer { display: none; }
   .conversation:has(.setup[open]) > header { max-height: 100%; }

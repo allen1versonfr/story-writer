@@ -4,6 +4,7 @@ import { connection } from "next/server";
 import { BackupSection } from "@/components/BackupSection";
 import { ModelSection } from "@/components/ModelSection";
 import { PhoneSection } from "@/components/PhoneSection";
+import { ReadAloudSection } from "@/components/ReadAloudSection";
 import { UpdateSection } from "@/components/UpdateSection";
 import { PHONE_HEADER } from "@/lib/phone";
 import { publicModel } from "@/lib/settings";
@@ -30,6 +31,7 @@ export default async function Page() {
         about="Looks at a character's photos and writes their appearance. It must be able to read pictures."
         settings={publicModel(vision)}
       />
+      <ReadAloudSection />
       {!onPhone && <PhoneSection />}
       {!onPhone && <BackupSection />}
       {!onPhone && <UpdateSection />}

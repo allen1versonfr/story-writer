@@ -33,6 +33,8 @@ export type Story = {
   replyWords: number;
   /** 1 to place matching photos in new parts. */
   showPictures: number;
+  /** From 1, steady, to 5, surprising. */
+  creativity: number;
   /** Dollars spent on this story, including parts deleted since. */
   spent: number;
   characterIds: number[];
