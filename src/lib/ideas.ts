@@ -21,9 +21,12 @@ export const ideaMessages = ({ system, turns }: Prompt, seen: string[]): Message
   { role: "user", content: ask(seen) },
 ];
 
+/** Small models sometimes end on a comma, or on nothing. */
+const finished = (idea: string) => (/[.!?\u2026]["'\u201d\u2019]?$/.test(idea) ? idea : `${idea.replace(/[\s,;:]+$/, "")}.`);
+
 export function readIdeas(reply: unknown): string[] {
   const ideas = (reply as { ideas?: unknown } | null)?.ideas;
   if (!Array.isArray(ideas)) return [];
-  const clean = ideas.filter((idea) => typeof idea === "string").map((idea) => idea.replace(/^\s*(\d+[.)]|[-*])\s*/, "").trim());
-  return [...new Set(clean)].filter(Boolean).slice(0, 3);
+  const clean = ideas.filter((idea) => typeof idea === "string").map((idea) => idea.replace(/^\s*(\d+[.)]|[-*])\s*/, "").trim()).filter(Boolean).map(finished);
+  return [...new Set(clean)].slice(0, 3);
 }

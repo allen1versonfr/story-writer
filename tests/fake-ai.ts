@@ -21,8 +21,11 @@ async function ollamaChat(body: Record<string, unknown>, response: ServerRespons
     ? { facts: [`Noted: ${read}`], now: ["Mara has the lantern."] }
     : wants.includes("happened") && { happened: ["The merged start.", "The merged rest."] };
   const next = wants.includes("ideas") && { ideas: ["1. Mara opens the hatch.", "The tide turns early.", "Tobin has the key."] };
+  // The guide repeats how the story starts, so tests can see what was read.
+  const story = asked.split("STORY:")[1]?.trim().split(/\s+/).slice(0, 2).join(" ");
+  const style = wants.includes("sentences") && { view: "", sentences: story ? `Write like ${story}.` : "Merged.", pace: "Move fast." };
   const checked = wants.includes("same_place") && { same_place: true, same_time: true };
-  const sorted = next || notes || checked || wants.includes("kind") && { kind: "writing preference", instruction: "Avoid flashbacks." };
+  const sorted = next || style || notes || checked || wants.includes("kind") && { kind: "writing preference", instruction: "Avoid flashbacks." };
   if (whole || sorted) {
     await wait(delay * 4);
     send({ message: { content: JSON.stringify(whole || sorted) }, done: false });

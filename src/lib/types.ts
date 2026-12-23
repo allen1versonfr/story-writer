@@ -17,6 +17,10 @@ export type Picture = { photoId: number; paragraph: number };
 /** Something about the story's world. keys are the words that bring it up, separated by commas. */
 export type Fact = { id: number; name: string; keys: string; body: string };
 export type MasterPrompt = { id: number; title: string; body: string };
+/** How stories should be written, learned from ones the reader likes. passages are short stretches of those. */
+export type Style = { id: number; name: string; guide: string; passages: string[]; /** 1 to also show the writer a few passages. */ examples: number };
+/** styleId is the style being added to, or the one just made. */
+export type StyleState = { running: boolean; text: string; error: string; styleId: number | null; cost: number };
 /** A story opening kept in the vault, with the characters it is for. */
 export type StoryPrompt = { id: number; title: string; body: string; characterIds: number[] };
 /** What the writer is told about the reader in every chat. learned is filled in by the app, oldest first. */
@@ -29,6 +33,7 @@ export type Story = {
   id: number;
   title: string;
   promptId: number | null;
+  styleId: number | null;
   draftInstruction: string;
   replyWords: number;
   /** 1 to place matching photos in new parts. */

@@ -5,7 +5,7 @@ import { branchTitle } from "./chat-title.ts";
 import { USUAL } from "./creativity.ts";
 import { DEFAULT_MODELS, ONLINE_EXTRAS } from "./models.ts";
 import { NO_TASTE } from "./taste.ts";
-import type { AiSettings, Alternate, BackupPlan, Character, Fact, Found, MasterPrompt, Part, Photo, Picture, Story, StoryPrompt, StorySummary, Taste } from "./types.ts";
+import type { AiSettings, Alternate, BackupPlan, Character, Fact, Found, MasterPrompt, Part, Photo, Picture, Story, StoryPrompt, StorySummary, Style, Taste } from "./types.ts";
 
 const SCHEMA = `
   CREATE TABLE IF NOT EXISTS characters (
@@ -30,6 +30,13 @@ const SCHEMA = `
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     title TEXT NOT NULL,
     body TEXT NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS styles (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    guide TEXT NOT NULL,
+    passages TEXT NOT NULL,
+    examples INTEGER NOT NULL DEFAULT 1
   );
   CREATE TABLE IF NOT EXISTS story_prompts (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -110,6 +117,8 @@ const ADDED_COLUMNS = [
   ["characters", "appearance", "TEXT NOT NULL DEFAULT ''"],
   ["characters", "appearance_before", "TEXT"],
   ["characters", "everywhere", "INTEGER NOT NULL DEFAULT 0"],
+  // Null until one is picked: then the first photo stands for the character.
+  ["characters", "portrait_id", "INTEGER REFERENCES photos(id) ON DELETE SET NULL"],
   ["photos", "looks", "TEXT NOT NULL DEFAULT ''"],
   ["photos", "note", "TEXT NOT NULL DEFAULT ''"],
   // From printOf, for spotting copies. Null until it is first needed.
@@ -117,6 +126,7 @@ const ADDED_COLUMNS = [
   // The reply as the AI wrote it, kept after an edit until the app has learned from the difference.
   ["parts", "text_before", "TEXT"],
   ["stories", "show_pictures", "INTEGER NOT NULL DEFAULT 1"],
+  ["stories", "style_id", "INTEGER REFERENCES styles(id) ON DELETE SET NULL"],
   ["stories", "creativity", "INTEGER NOT NULL DEFAULT 3"],
   ["stories", "memory", "TEXT NOT NULL DEFAULT ''"],
   ["stories", "memory_upto", "INTEGER NOT NULL DEFAULT 0"],
@@ -212,6 +222,22 @@ export const listPhotos = (characterId: number) =>
 
 export const getPhoto = (id: number) => db().prepare(`${PHOTO} WHERE id = ?`).get(id) as Photo | undefined;
 
+/** The photo that stands for each character who has any, by character id. */
+export const listPortraits = () =>
+  new Map(
+    db()
+      .prepare("SELECT c.id, coalesce(c.portrait_id, (SELECT min(id) FROM photos WHERE character_id = c.id)) AS photo FROM characters c")
+      .all()
+      .filter((row) => row.photo !== null)
+      .map((row) => [Number(row.id), Number(row.photo)]),
+  );
+
+/** Makes a photo stand for the character it belongs to. */
+export function setPortrait(photoId: number) {
+  const changed = db().prepare("UPDATE characters SET portrait_id = ? WHERE id = (SELECT character_id FROM photos WHERE id = ?)").run(photoId, photoId);
+  if (!changed.changes) throw new Error("This photo no longer exists.");
+}
+
 /** Returns false when this character already has the same picture. */
 export function addPhoto(characterId: number, file: string, name: string, print: string | null = null): boolean {
   const added = db()
@@ -244,6 +270,25 @@ export function savePrompt(id: number | null, p: Omit<MasterPrompt, "id">): numb
 }
 
 export const deletePrompt = (id: number) => void db().prepare("DELETE FROM prompts WHERE id = ?").run(id);
+
+export const listStyles = (): Style[] =>
+  rows<Omit<Style, "passages"> & { passages: string }>(db().prepare("SELECT id, name, guide, passages, examples FROM styles ORDER BY name COLLATE NOCASE, id").all()).map(
+    (style) => ({ ...style, passages: JSON.parse(style.passages) }),
+  );
+
+export const getStyle = (id: number | null) => listStyles().find((style) => style.id === id);
+
+export function saveStyle(id: number | null, s: Omit<Style, "id">): number {
+  const values = [s.name, s.guide, JSON.stringify(s.passages), s.examples];
+  if (id === null) {
+    return Number(db().prepare("INSERT INTO styles (name, guide, passages, examples) VALUES (?, ?, ?, ?)").run(...values).lastInsertRowid);
+  }
+  const changed = db().prepare("UPDATE styles SET name = ?, guide = ?, passages = ?, examples = ? WHERE id = ?").run(...values, id);
+  if (!changed.changes) throw new Error("This style no longer exists.");
+  return id;
+}
+
+export const deleteStyle = (id: number) => void db().prepare("DELETE FROM styles WHERE id = ?").run(id);
 
 export function listStoryPrompts(): StoryPrompt[] {
   const links = db().prepare("SELECT story_prompt_id AS id, character_id AS characterId FROM story_prompt_characters").all();
@@ -301,7 +346,7 @@ export const listStories = () =>
 export function getStory(id: number): Story | null {
   const story = db()
     .prepare(
-      `SELECT id, title, prompt_id AS promptId, draft_instruction AS draftInstruction, reply_words AS replyWords, spent,
+      `SELECT id, title, prompt_id AS promptId, style_id AS styleId, draft_instruction AS draftInstruction, reply_words AS replyWords, spent,
          show_pictures AS showPictures, creativity, memory, memory_upto AS memoryUpto, memory_state AS memoryState
        FROM stories WHERE id = ?`,
     )
@@ -333,7 +378,7 @@ export function getStory(id: number): Story | null {
   };
 }
 
-export function saveStory(id: number | null, s: Pick<Story, "title" | "promptId" | "characterIds" | "showPictures"> & Partial<Pick<Story, "personalities" | "creativity">>): number {
+export function saveStory(id: number | null, s: Pick<Story, "title" | "promptId" | "characterIds" | "showPictures"> & Partial<Pick<Story, "personalities" | "creativity" | "styleId">>): number {
   return transaction(() => {
     let storyId = id;
     if (storyId === null) {
@@ -349,6 +394,7 @@ export function saveStory(id: number | null, s: Pick<Story, "title" | "promptId"
       db().prepare("DELETE FROM story_characters WHERE story_id = ?").run(storyId);
       db().prepare("DELETE FROM story_personalities WHERE story_id = ?").run(storyId);
     }
+    if (s.styleId !== undefined) db().prepare("UPDATE stories SET style_id = ? WHERE id = ?").run(s.styleId, storyId);
     const link = db().prepare("INSERT INTO story_characters (story_id, character_id) VALUES (?, ?)");
     for (const characterId of new Set(s.characterIds)) link.run(storyId, characterId);
     // Only a character's own personalities count, and one deleted in the meantime is passed over.
@@ -372,8 +418,8 @@ export function branchStory(partId: number): number {
     const title = branchTitle(String(db().prepare("SELECT title FROM stories WHERE id = ?").get(from)!.title), titles);
     const added = db()
       .prepare(
-        `INSERT INTO stories (title, prompt_id, reply_words, show_pictures, creativity, updated_at)
-         SELECT ?, prompt_id, reply_words, show_pictures, creativity, ? FROM stories WHERE id = ?`,
+        `INSERT INTO stories (title, prompt_id, style_id, reply_words, show_pictures, creativity, updated_at)
+         SELECT ?, prompt_id, style_id, reply_words, show_pictures, creativity, ? FROM stories WHERE id = ?`,
       )
       .run(title, Date.now(), from);
     const to = Number(added.lastInsertRowid);

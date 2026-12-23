@@ -3,18 +3,19 @@
 import Link from "next/link";
 import { useState } from "react";
 import { saveStory } from "@/app/actions";
-import type { Character, MasterPrompt, Story } from "@/lib/types";
+import type { Character, MasterPrompt, Story, Style } from "@/lib/types";
 import { Creativity } from "./Creativity";
 import { EditorForm } from "./EditorForm";
 import { Personalities } from "./Personalities";
 
 type Props = {
-  story: Pick<Story, "id" | "title" | "promptId" | "characterIds" | "personalities" | "showPictures" | "creativity">;
+  story: Pick<Story, "id" | "title" | "promptId" | "styleId" | "characterIds" | "personalities" | "showPictures" | "creativity">;
   characters: Pick<Character, "id" | "name" | "everywhere" | "alternates">[];
   prompts: Pick<MasterPrompt, "id" | "title">[];
+  styles: Pick<Style, "id" | "name">[];
 };
 
-export function StoryForm({ story, characters, prompts }: Props) {
+export function StoryForm({ story, characters, prompts, styles }: Props) {
   const [cast, setCast] = useState(story.characterIds);
   const [chosen, setChosen] = useState(story.personalities);
   return (
@@ -30,6 +31,17 @@ export function StoryForm({ story, characters, prompts }: Props) {
           {prompts.map((p) => (
             <option key={p.id} value={p.id}>
               {p.title}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label>
+        Writing style
+        <select name="styleId" defaultValue={story.styleId ?? ""}>
+          <option value="">None</option>
+          {styles.map((s) => (
+            <option key={s.id} value={s.id}>
+              {s.name}
             </option>
           ))}
         </select>

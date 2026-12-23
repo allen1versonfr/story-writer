@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, before, test } from "node:test";
 import { cost, dollars, estimate } from "../src/lib/cost.ts";
-import { findRun, rewritePassage, runReply, stopWriting, suggestIdeas, writeNextPart } from "../src/lib/generate.ts";
+import { findRun, rewritePassage, runReply, stopWriting, suggestIdeas, writeNextPart, withoutPreamble } from "../src/lib/generate.ts";
 import { changedText, hopefuls } from "../src/lib/learn.ts";
 import { DEFAULT_MODELS } from "../src/lib/models.ts";
 import { ollamaEnv } from "../src/lib/ollama-program.ts";
@@ -306,4 +306,10 @@ test("ideas see the whole chat, skip earlier ones and change nothing in it", asy
   assert.doesNotMatch(sent, /HOW TO REPLY/);
   assert.equal((body.options as Record<string, number>).temperature, 0.9);
   assert.deepEqual(store.getStory(id), before);
+});
+
+test("drops a repeated message or an announcement, but no story", () => {
+  assert.equal(withoutPreamble("# MESSAGE: Mara quits.\n\nThe pot hisses."), "The pot hisses.");
+  assert.equal(withoutPreamble("I understand. I'll write the scene. Here's my response:\n\n---\n\nShe quit."), "She quit.");
+  for (const story of ["I'll tell you this:\n\nHe ran.", "Message: received.", "She read it.\n\n---\n\nHe ran."]) assert.equal(withoutPreamble(story), story);
 });

@@ -2,7 +2,7 @@ import { connection } from "next/server";
 import { NewChat } from "@/components/NewChat";
 import { listFaces } from "@/lib/faces";
 import { publicModel } from "@/lib/settings";
-import { getSettings, getStory, getTaste, listFacts, listPrompts, listStories, listStoryPrompts } from "@/lib/store";
+import { getSettings, getStory, getTaste, listFacts, listPrompts, listStories, listStoryPrompts, listStyles } from "@/lib/store";
 import { tasteText } from "@/lib/taste";
 
 export default async function Page({ searchParams }: { searchParams: Promise<{ vault?: string }> }) {
@@ -19,6 +19,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ v
       characters={listFaces()}
       prompts={listPrompts()}
       lastPromptId={last?.promptId ?? null}
+      styles={listStyles()}
+      lastStyleId={last?.styleId ?? null}
       words={last?.replyWords ?? 500}
       settings={publicModel(getSettings().writing)}
     />

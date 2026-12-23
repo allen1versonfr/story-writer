@@ -114,6 +114,7 @@ export async function saveStory(form: FormData) {
     store.saveStory(optionalId(form, "id"), {
       title: required(text(form, "title"), "Give the chat a title."),
       promptId: optionalId(form, "promptId"),
+      styleId: optionalId(form, "styleId"),
       characterIds: form.getAll("characterIds").map(Number),
       personalities: personalitiesIn(form),
       showPictures: form.has("showPictures") ? 1 : 0,
@@ -128,15 +129,38 @@ export async function branchChat(partId: number) {
 }
 
 /** Starts a chat named after its first message. */
-export async function createChat(message: string, characterIds: number[], promptId: number | null, personalities: Record<number, number>) {
+export async function createChat(message: string, characterIds: number[], promptId: number | null, personalities: Record<number, number>, styleId: number | null) {
   return change(() => {
     const names = castOf(store.listCharacters(), characterIds).map((c) => c.name);
-    return store.saveStory(null, { title: chatTitle(message, names), promptId, characterIds, personalities, showPictures: 1 });
+    return store.saveStory(null, { title: chatTitle(message, names), promptId, styleId, characterIds, personalities, showPictures: 1 });
   });
 }
 
 export async function deleteCharacter(id: number) {
   return change(() => removeCharacter(id));
+}
+
+/** Makes a photo or video stand for its character. */
+export async function setPortrait(photoId: number) {
+  return change(() => store.setPortrait(photoId));
+}
+
+export async function saveStyle(form: FormData) {
+  return change(() => {
+    const id = optionalId(form, "id");
+    const style = store.getStyle(id);
+    if (!style) throw new Error("This style no longer exists.");
+    return store.saveStyle(id, {
+      ...style,
+      name: required(text(form, "name"), "Give the style a name."),
+      guide: required(text(form, "guide"), "The guide can't be empty. Delete the style instead."),
+      examples: style.passages.length === 0 || form.has("examples") ? 1 : 0,
+    });
+  });
+}
+
+export async function deleteStyle(id: number) {
+  return change(() => store.deleteStyle(id));
 }
 
 export async function deletePhotos(ids: number[]) {

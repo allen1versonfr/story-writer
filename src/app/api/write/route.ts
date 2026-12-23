@@ -1,5 +1,6 @@
 import { findPictures, findRun, isWriting, type LiveEvent, type Outcome, runReply, stopWriting } from "@/lib/generate";
 import { isImporting } from "@/lib/photo-import";
+import { isLearningStyle } from "@/lib/learn-style";
 import { isInstalling } from "@/lib/setup";
 import { fromThisApp, isLocalHost } from "@/lib/guard";
 import { lineStream } from "@/lib/lines";
@@ -13,7 +14,7 @@ export function GET(request: Request) {
   const chat = searchParams.get("chat");
   const answer = chat
     ? { run: findRun(Number(chat), searchParams.get("run") ?? undefined) }
-    : { busy: isWriting() || isImporting(), installing: isInstalling() };
+    : { busy: isWriting() || isImporting() || isLearningStyle(), installing: isInstalling() };
   return Response.json(answer, { headers: { "Cache-Control": "no-store" } });
 }
 

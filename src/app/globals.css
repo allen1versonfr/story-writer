@@ -135,6 +135,14 @@ progress { width: 100%; height: 0.6rem; accent-color: var(--lamp); }
 .photos label:has(:checked) img { outline: 3px solid var(--lamp); }
 .photos li a { display: flex; align-items: center; min-height: 44px; color: var(--muted); }
 .photos .label { color: var(--muted); font-size: 0.9rem; }
+.photos strong { display: block; color: var(--lamp); }
+.who { display: flex; align-items: center; gap: 1rem; }
+.who img { flex: none; width: 4.5rem; height: 4.5rem; object-fit: cover; object-position: center 20%; border-radius: 4px; }
+/* Stays in sight while scrolling through a big folder. */
+.chosen { position: sticky; bottom: 0; z-index: 1; display: grid; gap: 0.5rem; padding: 0.75rem 0 calc(0.75rem + env(safe-area-inset-bottom)); background: var(--room); border-top: 1px solid var(--lamp); }
+.examples { display: grid; gap: 1.25rem; }
+.examples blockquote { margin: 0; padding-left: 1rem; border-left: 1px solid var(--rule); font-family: var(--book); white-space: pre-line; }
+.more-stories { padding-top: 1.5rem; border-top: 1px solid var(--rule); }
 .from-folder { display: grid; gap: 1.25rem; justify-items: start; padding-bottom: 1.5rem; margin-bottom: 0.75rem; border-bottom: 1px solid var(--rule); }
 .from-folder > label { width: 100%; }
 .mega { display: grid; gap: 0.75rem; width: 100%; }

@@ -13,7 +13,7 @@ import { isNoting, partsToNote } from "@/lib/memory";
 import { tasteText } from "@/lib/taste";
 import { isVideo } from "@/lib/media";
 import { publicModel } from "@/lib/settings";
-import { getSettings, getStory, getTaste, listCharacters, listFacts, listPhotos, listPrompts } from "@/lib/store";
+import { getSettings, getStory, getTaste, listCharacters, listFacts, listPhotos, listPortraits, listPrompts, listStyles } from "@/lib/store";
 
 type Props = { params: Promise<{ id: string }> };
 
@@ -28,6 +28,8 @@ export default async function Page({ params }: Props) {
   if (!chat) notFound();
   const characters = listCharacters();
   const prompts = listPrompts();
+  const styles = listStyles();
+  const portraits = listPortraits();
   const cast = castOf(characters, chat.characterIds, chat.personalities);
   const photos = cast.flatMap((c) => listPhotos(c.id).map(({ id, note, file }) => ({ id, note, characterId: c.id, name: c.name, video: isVideo(file) })));
   const settings = publicModel(getSettings().writing);
@@ -42,12 +44,12 @@ export default async function Page({ params }: Props) {
         {cast.length > 0 && (
           <ul className="cast" aria-label="Characters">
             {cast.map((c) => {
-              const portrait = photos.find((photo) => photo.characterId === c.id);
+              const portrait = portraits.get(c.id);
               return (
                 <li key={c.id}>
                   <Link href={`/characters/${c.id}`}>
                     {/* eslint-disable-next-line @next/next/no-img-element -- already resized by our own route */}
-                    {portrait && <img src={`/api/photos/${portrait.id}?small`} alt="" />}
+                    {portrait && <img src={`/api/photos/${portrait}?small`} alt="" />}
                     {c.name}
                   </Link>
                 </li>
@@ -57,7 +59,7 @@ export default async function Page({ params }: Props) {
         )}
         <details className="setup">
           <summary>Chat settings</summary>
-          <StoryForm story={chat} characters={characters} prompts={prompts} />
+          <StoryForm story={chat} characters={characters} prompts={prompts} styles={styles} />
           {/* Starts over when the app has written new notes, so the page never saves old ones over them. */}
           <StoryNotes key={chat.memory} story={chat} behind={partsToNote(chat).length > 0} writing={isNoting(chat.id)} busy={busy} />
           {chat.parts.length > 0 && (
@@ -86,6 +88,7 @@ export default async function Page({ params }: Props) {
         masterPrompt={prompts.find((p) => p.id === chat.promptId) ?? null}
         characters={cast}
         parts={chat.parts}
+        style={styles.find((s) => s.id === chat.styleId) ?? null}
         memory={{ text: chat.memory, upto: chat.memoryUpto }}
         taste={tasteText(getTaste())}
         facts={listFacts()}

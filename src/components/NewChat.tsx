@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { createChat } from "@/app/actions";
 import { castOf } from "@/lib/cast";
-import type { Fact, MasterPrompt, PublicModel, StoryPrompt } from "@/lib/types";
+import type { Fact, MasterPrompt, PublicModel, StoryPrompt, Style } from "@/lib/types";
 import { CastPicker, type Face } from "./CastPicker";
 import { Composer } from "./Composer";
 import { Personalities } from "./Personalities";
@@ -17,17 +17,20 @@ type Props = {
   vaultId: number | null;
   prompts: MasterPrompt[];
   lastPromptId: number | null;
+  styles: Style[];
+  lastStyleId: number | null;
   words: number;
   taste: string;
   facts: Fact[];
   settings: PublicModel;
 };
 
-export function NewChat({ characters, vault, vaultId, prompts, lastPromptId, words, taste, facts, settings }: Props) {
+export function NewChat({ characters, vault, vaultId, prompts, lastPromptId, styles, lastStyleId, words, taste, facts, settings }: Props) {
   const opening = vault.find((p) => p.id === vaultId);
   const others = characters.filter((c) => !c.everywhere);
   const [cast, setCast] = useState<number[]>(opening ? opening.characterIds : others.length === 1 ? [others[0].id] : []);
   const [promptId, setPromptId] = useState(lastPromptId);
+  const [styleId, setStyleId] = useState(lastStyleId);
   const router = useRouter();
   const [error, setError] = useState("");
   const [personalities, setPersonalities] = useState<Record<number, number>>({});
@@ -35,7 +38,7 @@ export function NewChat({ characters, vault, vaultId, prompts, lastPromptId, wor
 
   async function create(message: string) {
     setError("");
-    const result = await createChat(message, cast, promptId, personalities).catch(() => null);
+    const result = await createChat(message, cast, promptId, personalities, styleId).catch(() => null);
     if (result?.ok) return result.id;
     setError(result?.error ?? "Couldn't reach the app. Check that it's still running, then try again.");
     return null;
@@ -80,6 +83,17 @@ export function NewChat({ characters, vault, vaultId, prompts, lastPromptId, wor
               ))}
             </select>
           </label>
+          <label>
+            Writing style
+            <select value={styleId ?? ""} onChange={(e) => setStyleId(Number(e.target.value) || null)}>
+              <option value="">None</option>
+              {styles.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name}
+                </option>
+              ))}
+            </select>
+          </label>
           {error && <p role="alert">{error}</p>}
         </div>
       </div>
@@ -88,6 +102,7 @@ export function NewChat({ characters, vault, vaultId, prompts, lastPromptId, wor
         masterPrompt={prompts.find((p) => p.id === promptId) ?? null}
         characters={chosen}
         parts={[]}
+        style={styles.find((s) => s.id === styleId) ?? null}
         taste={taste}
         facts={facts}
         savedMessage={opening?.body ?? ""}

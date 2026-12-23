@@ -13,6 +13,7 @@ test("creativity leaves the model alone in the middle and copes with odd values"
 
 test("ideas lose their numbering, repeats and anything that isn't text", () => {
   assert.deepEqual(readIdeas({ ideas: ["1. A door opens.", "- A door opens.", 4, " ", "He runs."] }), ["A door opens.", "He runs."]);
+  assert.deepEqual(readIdeas({ ideas: ["He rushes there,", "She hides", '"Run!"'] }), ["He rushes there.", "She hides.", '"Run!"']);
   assert.deepEqual([readIdeas(null), readIdeas({ ideas: "none" })], [[], []]);
 });
 

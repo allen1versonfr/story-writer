@@ -9,6 +9,7 @@ import { isNoting, startNotes, stopNotes } from "./memory.ts";
 import { matchPictures } from "./pictures.ts";
 import { buildPrompt, isQuestion, promptText, TOO_LONG } from "./prompt.ts";
 import * as store from "./store.ts";
+import { styleText } from "./style.ts";
 import { tasteText } from "./taste.ts";
 import type { ModelSettings, Picture } from "./types.ts";
 
@@ -114,6 +115,7 @@ export async function rewritePassage(partId: number, text: string, start: number
   return exclusively(part.storyId, async ({ signal }) => {
     const settings = await readyModel(store.getSettings().writing);
     const content = [
+      styleText(store.getStyle(store.getStory(part.storyId)?.styleId ?? null)),
       tasteText(store.getTaste()),
       `# BEFORE THE PASSAGE\n\n${text.slice(0, start).slice(-2000).trim() || "(The reply starts with the passage.)"}`,
       `# THE PASSAGE\n\n${passage}`,
@@ -143,6 +145,7 @@ export async function suggestIdeas(storyId: number, seen: string[], gone: AbortS
       masterPrompt: store.listPrompts().find((p) => p.id === story.promptId) ?? null,
       characters: castOf(store.listCharacters(), story.characterIds, story.personalities),
       taste: tasteText(store.getTaste()),
+      style: store.getStyle(story.styleId),
       facts: store.listFacts(),
       memory: { text: story.memory, upto: story.memoryUpto },
       parts: story.parts,
@@ -201,6 +204,10 @@ export function wholeSentences(text: string): string {
   return last && last.index > text.length / 2 ? text.slice(0, last.index + last[0].length) : text;
 }
 
+/** Now and then a model repeats the message as a heading, or announces the scene above a divider. Neither is story. */
+export const withoutPreamble = (text: string) =>
+  text.replace(/^\s*(?:[#*]+\s*)?(?:my )?message:[^\n]*\n+(?=\s*\S)/i, "").replace(/^\s*[^\n]*\b(?:I'll|I will|I'm going to|here's|here is)\b[^\n]*:\s*\n+\s*[-*_]{3,}\s*\n+(?=\s*\S)/i, "");
+
 const carryOn = (words: number) =>
   `Carry straight on from your last line with the next ${words} words of the same story. Don't repeat, sum up or start over. Bring in something new through action or dialogue, and don't round the story off.`;
 
@@ -223,6 +230,7 @@ async function write(
     masterPrompt,
     characters: cast,
     taste,
+    style: store.getStyle(story.styleId),
     facts: store.listFacts(),
     // Notes that already cover the reply being replaced would give it away.
     memory: retrying && story.memoryUpto >= replaces ? undefined : { text: story.memory, upto: story.memoryUpto },
@@ -286,7 +294,7 @@ async function write(
   }
   const partId = store.addPart(storyId, {
     instruction: instruction.trim(),
-    text: text.trim(),
+    text: withoutPreamble(text).trim(),
     ...actualCost(settings, estimateTokens(promptText(prompt)), text, finish.usage),
   });
   onSaved?.(partId);

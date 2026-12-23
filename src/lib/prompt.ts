@@ -1,12 +1,15 @@
 import { estimateTokens, maxReplyTokens } from "./cost.ts";
 import { factsFor } from "./facts.ts";
-import type { Character, Fact, MasterPrompt, Part } from "./types.ts";
+import { examplesFor, styleText } from "./style.ts";
+import type { Character, Fact, MasterPrompt, Part, Style } from "./types.ts";
 
 export type PromptInput = {
   masterPrompt: Pick<MasterPrompt, "body"> | null;
   characters: Pick<Character, "name" | "description" | "personality" | "appearance">[];
   /** The reader's rules and learned preferences, from tasteText. */
   taste?: string;
+  /** The writing style picked for this chat. */
+  style?: Style | null;
   /** Everything known about the story's world. Only what comes up is sent. */
   facts?: Fact[];
   /** Notes on the parts up to and including the one with the id upto. */
@@ -97,7 +100,7 @@ function pack(parts: PromptInput["parts"], room: number, gap: string): Packed {
  * Builds what the AI is sent. If a long chat doesn't fit, its oldest turns are left out and the story notes go in their
  * place. The rules and characters are never left out.
  */
-export function buildPrompt({ masterPrompt, characters, taste = "", facts = [], memory, parts, instruction, words, context }: PromptInput): Prompt {
+export function buildPrompt({ masterPrompt, characters, taste = "", style, facts = [], memory, parts, instruction, words, context }: PromptInput): Prompt {
   const profiles = characters.map((c) =>
     [
       `## ${c.name}`,
@@ -113,6 +116,7 @@ export function buildPrompt({ masterPrompt, characters, taste = "", facts = [], 
       masterPrompt?.body.trim(),
       profiles.length > 0 && `# CHARACTERS\n\n${STYLE_NOTE}\n\n${profiles.join("\n\n")}`,
       notes && `# THE STORY SO FAR\n\n${NOTES_NOTE}\n\n${notes}`,
+      styleText(style),
       taste,
     ]
       .filter(Boolean)
@@ -125,7 +129,7 @@ export function buildPrompt({ masterPrompt, characters, taste = "", facts = [], 
   const world = known.length > 0 ? `FACTS ABOUT THIS WORLD:\n${known.map((f) => `- ${f.name}: ${f.body.trim()}`).join("\n")}\nKeep to these where they matter, but don't recite them.\n\n` : "";
   const message = world + (isQuestion(said)
     ? `${said}\n\n(This is a question about the story. Answer it in a few plain sentences. Don't write a scene.)`
-    : `MY MESSAGE:\n${said}\n\n${direct(words, taste)}`);
+    : `${examplesFor(style, `${said}\n${recent.slice(-1500)}`)}MY MESSAGE:\n${said}\n\n${direct(words, taste)}`);
 
   const newest = parts.at(-1)?.text ?? "";
   const least = newest ? Math.min(300, estimateTokens(newest)) : 0;

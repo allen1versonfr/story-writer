@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { deletePhotos, undoAppearance } from "@/app/actions";
+import { deletePhotos, setPortrait, undoAppearance } from "@/app/actions";
 import type { AnalyzeEvent } from "@/app/api/analyze/route";
 import { dollars, estimateAnalysis, MAX_DESCRIBED, pickPhotos } from "@/lib/cost";
 import { count, countOf, isVideo, MOMENTS } from "@/lib/media";
@@ -20,13 +20,14 @@ import { useModelStatus } from "./useModelStatus";
 type Props = {
   characterId: number;
   photos: Photo[];
+  portrait?: number;
   settings: PublicModel;
   /** The text in the form, which may not be saved yet. */
   appearance: string;
   canUndo: boolean;
 };
 
-export function PhotoFolder({ characterId, photos, settings, appearance, canUndo }: Props) {
+export function PhotoFolder({ characterId, photos, portrait, settings, appearance, canUndo }: Props) {
   const router = useRouter();
   const [ticked, setTicked] = useState<number[]>([]);
   const [busy, setBusy] = useState("");
@@ -34,6 +35,7 @@ export function PhotoFolder({ characterId, photos, settings, appearance, canUndo
   const [error, setError] = useState("");
   const [stopper, setStopper] = useState<AbortController | null>(null);
   const undo = useAction();
+  const main = useAction();
   const { status } = useModelStatus("vision");
   const chosen = ticked.filter((id) => photos.some((photo) => photo.id === id));
   const selection = chosen.length > 0 ? photos.filter((photo) => chosen.includes(photo.id)) : photos;
@@ -120,6 +122,14 @@ export function PhotoFolder({ characterId, photos, settings, appearance, canUndo
       {undo.error && <p role="alert">{undo.error}</p>}
       {photos.length > 0 && (
         <>
+          <div className="row">
+            <p className="muted">Tap a picture to choose it. Then you can make it the main photo, or remove it.</p>
+            {chosen.length < photos.length && (
+              <button type="button" onClick={() => setTicked(photos.map((photo) => photo.id))}>
+                Choose all {photos.length}
+              </button>
+            )}
+          </div>
           <ul>
             {photos.map((photo) => (
               <li key={photo.id}>
@@ -136,6 +146,7 @@ export function PhotoFolder({ characterId, photos, settings, appearance, canUndo
                     />
                     Choose
                   </span>
+                  {photo.id === portrait && <strong>Main photo</strong>}
                 </label>
                 {photo.note && <p className="label">{photo.note}</p>}
                 <a href={`/api/photos/${photo.id}`} target="_blank" rel="noreferrer">
@@ -144,6 +155,37 @@ export function PhotoFolder({ characterId, photos, settings, appearance, canUndo
               </li>
             ))}
           </ul>
+          {chosen.length > 0 && !busy && (
+            <div className="chosen" role="group" aria-label="Chosen photos">
+              <p role="status">{countOf(selection)} chosen</p>
+              <div className="row">
+                {chosen.length === 1 && chosen[0] !== portrait && (
+                  <button
+                    type="button"
+                    disabled={main.busy}
+                    onClick={() =>
+                      main.run(
+                        () => setPortrait(chosen[0]),
+                        () => setTicked([]),
+                      )
+                    }
+                  >
+                    Make main photo
+                  </button>
+                )}
+                <button type="button" onClick={() => setTicked([])}>
+                  Choose none
+                </button>
+                <DeleteButton
+                  key={chosen.join()}
+                  label={`Remove ${countOf(selection)}`}
+                  warning="This removes the app's copies, also from stories that show them. Your original files aren't touched."
+                  action={() => deletePhotos(chosen)}
+                />
+              </div>
+              {main.error && <p role="alert">{main.error}</p>}
+            </div>
+          )}
           {!online && !busy && <PhotoLabels characterId={characterId} unlabeled={photos.filter((photo) => !photo.note).length} />}
           <div className="estimate">
             <p>
@@ -181,14 +223,6 @@ export function PhotoFolder({ characterId, photos, settings, appearance, canUndo
                 {online && ` About ${dollars(estimateAnalysis(settings, looksAt(described), photos.length))}.`}
               </p>
             </div>
-          )}
-          {chosen.length > 0 && !busy && (
-            <DeleteButton
-              key={chosen.join()}
-              label={`Remove ${countOf(selection)}`}
-              warning="This removes the app's copies. Your original files aren't touched."
-              action={() => deletePhotos(chosen)}
-            />
           )}
         </>
       )}

@@ -2,6 +2,24 @@
 
 Each version's section becomes its release notes on GitHub and in **Settings > Updates**.
 
+## [0.11.0] - 2026-12-23
+
+### Added
+- **Vault > Writing styles** learns from stories you like, from Grok or anywhere else. The app reads them and writes a style guide
+  you can change. Pick the style when you start a chat, or under **Chat settings**. The writer also sees two short passages that
+  fit the scene, which you can turn off.
+- A character's **main photo** can be picked: tap a photo or video on their page, then **Make main photo**.
+- **Settings > Balanced** switches to a smaller Cydonia 24B. It leaves about 4 GB of a 16 GB graphics card free and follows a
+  story much better than the light model.
+
+### Changed
+- Removing photos and videos is easier: the buttons now stay in sight while you choose, and **Choose all** picks everything.
+
+### Fixed
+- **Rules** says **Saved** again after saving. Your rules were being saved, but the page didn't show it.
+- Ideas no longer end on a comma.
+- A reply that starts by repeating your message or announcing the scene is saved without that line.
+
 ## [0.10.2] - 2026-12-23
 
 ### Changed

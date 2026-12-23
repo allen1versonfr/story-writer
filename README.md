@@ -49,6 +49,12 @@ You can swap or remove any picture, or turn them off for one chat in **Chat sett
 **Rules** holds what the writer must always do. The app also adds what it learns there from your messages, your edits and
 what you type after **Try again**. You can change or delete any of it, or switch learning off.
 
+**Vault > Writing styles** learns how stories you like are written. Paste them or add text files, and the app writes a style
+guide you can edit, then pick for any chat. The model itself isn't trained: the guide and two short passages that fit the scene
+go along with your message. If you use stories another AI wrote, check that its terms allow that.
+
+On a character's page, tap photos or videos to choose them. One can become the main photo, and any number can be removed.
+
 If the computer feels slow, **Settings > Writing model** can switch to a lighter model or free the graphics memory at once.
 Closing the app frees it too. Clothes in photos are treated as a character's taste, so outfits change with the scene.
 

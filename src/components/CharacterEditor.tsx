@@ -9,9 +9,9 @@ import { DeleteButton } from "./DeleteButton";
 import { EditorForm } from "./EditorForm";
 import { PhotoFolder } from "./PhotoFolder";
 
-type Props = { character?: Character; photos?: Photo[]; settings?: PublicModel; canUndo?: boolean };
+type Props = { character?: Character; photos?: Photo[]; /** The photo that stands for them. */ portrait?: number; settings?: PublicModel; canUndo?: boolean };
 
-export function CharacterEditor({ character, photos = [], settings, canUndo = false }: Props) {
+export function CharacterEditor({ character, photos = [], portrait, settings, canUndo = false }: Props) {
   const saved = character?.appearance ?? "";
   const [appearance, setAppearance] = useState(saved);
   const [lastSaved, setLastSaved] = useState(saved);
@@ -23,7 +23,11 @@ export function CharacterEditor({ character, photos = [], settings, canUndo = fa
   const router = useRouter();
   return (
     <>
-      <h2>{character?.name ?? "New character"}</h2>
+      <div className="who">
+        {/* eslint-disable-next-line @next/next/no-img-element -- already resized by our own route */}
+        {portrait !== undefined && <img src={`/api/photos/${portrait}?small`} alt="" />}
+        <h2>{character?.name ?? "New character"}</h2>
+      </div>
       <EditorForm
         id={character?.id}
         save={saveCharacter}
@@ -68,6 +72,7 @@ export function CharacterEditor({ character, photos = [], settings, canUndo = fa
         <PhotoFolder
           characterId={character.id}
           photos={photos}
+          portrait={portrait}
           settings={settings}
           appearance={appearance}
           canUndo={canUndo}

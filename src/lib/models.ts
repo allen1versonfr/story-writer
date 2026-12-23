@@ -3,6 +3,7 @@ import type { AiSettings, ModelSettings, Service } from "./types.ts";
 /** Download sizes in GB, read from the model registries on 22 December 2026. */
 export const DOWNLOAD_GB: Record<string, number> = {
   "hf.co/bartowski/TheDrummer_Cydonia-24B-v4.3-GGUF:IQ4_XS": 12.8,
+  "hf.co/bartowski/TheDrummer_Cydonia-24B-v4.3-GGUF:IQ3_XS": 9.9,
   "hf.co/bartowski/TheDrummer_Rocinante-X-12B-v1-GGUF:Q4_K_M": 7.5,
   "qwen3.8:27b": 17.7,
   "qwen3.5:9b": 6.6,
@@ -40,13 +41,21 @@ export const DEFAULT_MODELS: AiSettings = {
 
 const CYDONIA = DEFAULT_MODELS.writing.model;
 
-/** Writing models to switch between in one press. The light one is by the same maker. */
+const ROCINANTE = "hf.co/bartowski/TheDrummer_Rocinante-X-12B-v1-GGUF:Q4_K_M";
+
+/** Writing models to switch between in one press, all by the same maker. */
 export const WRITING_PRESETS = [
   { name: "Best writing", about: "Cydonia 24B. Fills a 16 GB graphics card.", model: CYDONIA, fallback: "qwen3.8:27b" },
   {
+    name: "Balanced",
+    about: "A smaller Cydonia 24B. Leaves about 4 GB of a 16 GB graphics card free. Follows a story much better than the light one.",
+    model: "hf.co/bartowski/TheDrummer_Cydonia-24B-v4.3-GGUF:IQ3_XS",
+    fallback: ROCINANTE,
+  },
+  {
     name: "Light and fast",
     about: "Rocinante X 12B. Needs about 5 GB less graphics memory. Expect simpler writing.",
-    model: "hf.co/bartowski/TheDrummer_Rocinante-X-12B-v1-GGUF:Q4_K_M",
+    model: ROCINANTE,
     // Keeps writing possible until the light model has been downloaded.
     fallback: CYDONIA,
   },
