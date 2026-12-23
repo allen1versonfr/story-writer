@@ -74,9 +74,11 @@ export function PhotoFolder({ characterId, photos, settings, appearance, canUndo
           if ("progress" in event) setBusy(event.progress);
           else if ("error" in event) setError(event.error);
           else {
-            const { photos: used, cost, costExact } = event.done;
+            const { photos: used, cost, costExact, unanswered, refused } = event.done;
+            const missing = unanswered.length > 0 ? ` No answer for: ${unanswered.join(", ")}.` : "";
+            const skipped = refused.length > 0 ? ` Not guessed from photos: ${refused.join(", ")}. You can type that in yourself.` : "";
             const price = cost > 0 ? ` It cost ${costExact ? "" : "about "}${dollars(cost)}.` : "";
-            setNote(`Appearance ${again ? "updated" : "written"} from ${!again && used === selected ? countOf(selection) : again ? countOf(described) : count(used)} and saved to this character.${price}`);
+            setNote(`Appearance ${again ? "updated" : "written"} from ${!again && used === selected ? countOf(selection) : again ? countOf(described) : count(used)} and saved to this character.${price}${missing}${skipped}`);
           }
         },
         controller.signal,

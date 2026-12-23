@@ -65,5 +65,5 @@ export const PHOTO_TOKENS = 1792;
 
 /** A cautious estimate: most pictures should cost less than this. A video counts as several new photos. */
 export const estimateAnalysis = (prices: Prices, newPhotos: number, allPhotos: number) =>
-  newPhotos * cost(prices, PHOTO_TOKENS + 400, 350) +
-  (allPhotos > 1 ? cost(prices, Math.min(allPhotos, MAX_DESCRIBED) * 270 + 350, 450) : 0);
+  newPhotos * cost(prices, PHOTO_TOKENS + 700, 600) +
+  (allPhotos > 1 ? cost(prices, Math.min(allPhotos, MAX_DESCRIBED) * 400 + 700, 700) : 0);

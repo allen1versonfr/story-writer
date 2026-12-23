@@ -2,6 +2,15 @@
 
 Each version's section becomes its release notes on GitHub and in **Settings > Updates**.
 
+## [0.10.1] - 2026-12-23
+
+### Changed
+- **Rules > What to include in descriptions** now takes one thing per line, such as "hair length" or "finger length". Each gets
+  its own line in descriptions made from photos, with the AI's best guess instead of nothing when a photo can't show it exactly.
+  Sizes come as numbers with units. Press **Update description** on a character to use it there.
+- After writing a description, the app says which of your lines got no answer. Chest, hip and bottom sizes are never guessed from
+  photos, and can be typed in by hand.
+
 ## [0.10.0] - 2026-12-23
 
 ### Added

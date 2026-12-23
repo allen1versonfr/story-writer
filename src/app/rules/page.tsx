@@ -21,12 +21,13 @@ export default async function Page() {
           <textarea name="rules" rows={8} defaultValue={rules} placeholder={"Get straight to the action.\nNever write what my character says."} />
         </label>
         <label>
-          Description rules
+          What to include in descriptions
           <small>
-            How the AI describes characters from their photos. To change one that is already written, press Update description on
-            the character&apos;s page. Bodies are only described in general terms, whatever you write here.
+            One thing per line, such as hair length. Each gets its own line in descriptions made from photos, and sizes are the
+            AI&apos;s best guess. For a character you already have, press Update description on their page. Chest, hip and bottom
+            sizes are never guessed from photos: type those into the character&apos;s appearance yourself.
           </small>
-          <textarea name="looks" rows={5} maxLength={1500} defaultValue={looks} placeholder={"Go into detail about hair and eyes.\nSay which animal they remind you of."} />
+          <textarea name="looks" rows={5} maxLength={1500} defaultValue={looks} placeholder={"Hair length\nFinger length\nHeight in feet\nWhich animal they remind you of"} />
         </label>
         <label>
           Learned from you

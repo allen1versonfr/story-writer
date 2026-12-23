@@ -1,0 +1,29 @@
+# Tests, builds and publishes the version in package.json on GitHub's own Windows computer. Started by hand:
+# gh workflow run release.yml
+name: Release
+
+on: workflow_dispatch
+
+permissions:
+  contents: write
+
+concurrency: release
+
+jobs:
+  release:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: master
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx next typegen
+      - run: npm run release
+        env:
+          GH_TOKEN: ${{ github.token }}

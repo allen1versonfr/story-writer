@@ -8,8 +8,9 @@ import sharp from "sharp";
 import { askOnce, type Message } from "./ai.ts";
 import { estimateTokens, pickPhotos } from "./cost.ts";
 import { isVideo, LARGEST_PHOTO, LARGEST_VIDEO, MOMENTS } from "./media.ts";
-import { inVideo, lookAt, readLooks, readScene, settleOn } from "./looks.ts";
+import { inVideo, lookAt, readLooks, readScene, settleOn, unanswered } from "./looks.ts";
 import { readyModel, unloadModels } from "./ollama.ts";
+import { requestsIn } from "./requests.ts";
 import { printOf, samePicture } from "./same-picture.ts";
 import * as store from "./store.ts";
 import type { Photo } from "./types.ts";
@@ -151,7 +152,7 @@ export function removeCharacter(id: number) {
   rmSync(folder(id), { recursive: true, force: true });
 }
 
-export type Analysis = { cost: number; costExact: number; photos: number; looked: number };
+export type Analysis = { cost: number; costExact: number; photos: number; looked: number; /** Requests from the Rules page that are missing from the appearance, and why. */ unanswered: string[]; refused: string[] };
 
 /**
  * Has the vision model look at each photo, then writes the character's appearance from what it saw. Without ids it
@@ -171,17 +172,20 @@ export async function analyzePhotos(
   const settings = await readyModel(store.getSettings().vision);
   const rules = store.getTaste().looks;
   const [looking, settling] = [lookAt(rules), settleOn(rules)];
+  const { wanted, refused } = requestsIn(rules);
+  // Each request takes a line in every answer.
+  const longest = 700 + wanted.length * 50;
   const describing = pickPhotos(photos);
   const later = photos.filter((photo) => !describing.includes(photo));
   const isNew = (photo: Photo) => again || ids.length > 0 || !photo.looks;
   // Free models label the rest of a big folder in the background afterwards. Paid ones do it here, at the price shown.
   const alsoLook = ids.length > 0 || settings.service === "online" ? later.filter((photo) => ids.length > 0 || !photo.note) : [];
   const total = [...describing.filter(isNew), ...alsoLook].length;
-  const result: Analysis = { cost: 0, costExact: 1, photos: describing.length, looked: 0 };
+  const result: Analysis = { cost: 0, costExact: 1, photos: describing.length, looked: 0, unanswered: [], refused };
 
   async function ask(content: string, schema: object, images?: string[]) {
     const message: Message = { role: "user", content, ...(images && { images }) };
-    const reply = await askOnce(settings, message, 700, signal, schema);
+    const reply = await askOnce(settings, message, longest, signal, schema);
     result.cost += reply.cost;
     result.costExact = Math.min(result.costExact, reply.costExact);
     if (!reply.text) throw new Error("The vision model sent back nothing. Check that it can read pictures.");
@@ -193,7 +197,8 @@ export async function analyzePhotos(
     const video = isVideo(photo.file);
     onProgress(`Looking at ${video ? "video" : "photo"} ${++result.looked} of ${total}`);
     const { text, json } = await ask(video ? inVideo(looking.question) : looking.question, looking.schema, await forVision(photo, 768));
-    const seen = readLooks(json) || text;
+    const seen = readLooks(json, rules) || text;
+    if (describing.length === 1) result.unanswered = unanswered(json, rules);
     // Saved at once, so stopping halfway loses nothing.
     store.labelPhoto(photo.id, seen, readScene(json) || seen.slice(0, 300));
     return seen;
@@ -206,9 +211,10 @@ export async function analyzePhotos(
     onProgress("Writing the appearance");
     // Full notes on many photos can outgrow a small model's memory, so then every other one is left out.
     let notes = looks;
-    while (notes.length > 2 && estimateTokens(settling.question + notes.join("\n\n---\n\n")) > settings.context - 900) notes = notes.filter((_, i) => i % 2 === 0);
+    while (notes.length > 2 && estimateTokens(settling.question + notes.join("\n\n---\n\n")) > settings.context - longest - 200) notes = notes.filter((_, i) => i % 2 === 0);
     const { text, json } = await ask(`${settling.question}\n\nNOTES:\n\n${notes.join("\n\n---\n\n")}`, settling.schema);
-    appearance = readLooks(json) || text;
+    appearance = readLooks(json, rules) || text;
+    result.unanswered = unanswered(json, rules);
   }
   store.replaceAppearance(characterId, currentAppearance, appearance);
   for (const photo of alsoLook) await look(photo);

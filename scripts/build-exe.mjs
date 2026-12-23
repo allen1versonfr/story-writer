@@ -60,4 +60,4 @@ if (page !== 200 || photo !== 404) {
   throw new Error(`The bundled server doesn't work (page ${page}, photo ${photo}), so no installer was made.`);
 }
 
-run(`npx electron-builder --win --x64 ${process.argv.slice(2).join(" ")}`);
+run(`npx electron-builder --win --x64 --publish never ${process.argv.slice(2).join(" ")}`);

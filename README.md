@@ -90,7 +90,8 @@ Needs [Node.js](https://nodejs.org) 24 or newer.
 - `npm install`, then `npm run dev` and open http://localhost:3000
 - `npm run exe` builds the installer into `dist`
 - `npm run release` tests, builds and publishes the version in `package.json` as a GitHub release, with its notes from
-  `CHANGELOG.md`. Installed copies then offer it as an update
+  `CHANGELOG.md`. Installed copies then offer it as an update. `gh workflow run release.yml` does the same on GitHub's
+  computers, so yours stays free
 - `npm test`, `npm run typecheck`, `npm run lint`
 - `npm run dev:test` runs on port 3100 with separate data, and `npm run fake-ai` gives it a stand-in for the AI
 
