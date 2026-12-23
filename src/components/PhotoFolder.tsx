@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { deletePhotos, undoAppearance } from "@/app/actions";
 import type { AnalyzeEvent } from "@/app/api/analyze/route";
-import { dollars, estimateAnalysis, MAX_DESCRIBED } from "@/lib/cost";
+import { dollars, estimateAnalysis, MAX_DESCRIBED, pickPhotos } from "@/lib/cost";
 import { count, countOf, isVideo, MOMENTS } from "@/lib/media";
 import { shortName } from "@/lib/models";
 import type { Photo, PublicModel } from "@/lib/types";
@@ -41,7 +41,9 @@ export function PhotoFolder({ characterId, photos, settings, appearance, canUndo
   // Photos chosen by hand are looked at again; the whole folder skips those already seen.
   const fresh = chosen.length > 0 ? selection : photos.filter((photo) => !photo.looks);
   const toLookAt = fresh.length;
-  const pictures = fresh.reduce((sum, photo) => sum + (isVideo(photo.file) ? MOMENTS : 1), 0);
+  const looksAt = (some: Photo[]) => some.reduce((sum, photo) => sum + (isVideo(photo.file) ? MOMENTS : 1), 0);
+  const pictures = looksAt(fresh);
+  const described = pickPhotos(photos);
   const online = settings.service === "online";
   const model = shortName(status?.active ?? settings.model);
 
@@ -58,7 +60,7 @@ export function PhotoFolder({ characterId, photos, settings, appearance, canUndo
     router.refresh();
   }
 
-  async function analyze() {
+  async function analyze(again = false) {
     const controller = new AbortController();
     setStopper(controller);
     setBusy(`Waking up ${model}`);
@@ -67,14 +69,14 @@ export function PhotoFolder({ characterId, photos, settings, appearance, canUndo
     try {
       await postLines<AnalyzeEvent>(
         "/api/analyze",
-        { characterId, photoIds: chosen, appearance },
+        { characterId, photoIds: again ? [] : chosen, appearance, again },
         (event) => {
           if ("progress" in event) setBusy(event.progress);
           else if ("error" in event) setError(event.error);
           else {
             const { photos: used, cost, costExact } = event.done;
             const price = cost > 0 ? ` It cost ${costExact ? "" : "about "}${dollars(cost)}.` : "";
-            setNote(`Appearance written from ${used === selected ? countOf(selection) : count(used)} and saved to this character.${price}`);
+            setNote(`Appearance ${again ? "updated" : "written"} from ${!again && used === selected ? countOf(selection) : again ? countOf(described) : count(used)} and saved to this character.${price}`);
           }
         },
         controller.signal,
@@ -160,13 +162,24 @@ export function PhotoFolder({ characterId, photos, settings, appearance, canUndo
               Stop analyzing
             </button>
           ) : !status || status.active ? (
-            <button type="button" disabled={busy !== "" || !status} onClick={analyze}>
+            <button type="button" disabled={busy !== "" || !status} onClick={() => analyze()}>
               {chosen.length > 0 ? `Analyze ${countOf(selection)}` : "Analyze everything here"}
             </button>
           ) : (
             <p>
               {status.problem} <Link href="/settings">Open Settings</Link>
             </p>
+          )}
+          {!stopper && status?.active && appearance.trim() && chosen.length === 0 && photos.some((photo) => photo.looks) && (
+            <div className="status">
+              <button type="button" disabled={busy !== ""} onClick={() => analyze(true)}>
+                Update description
+              </button>
+              <p className="muted">
+                Looks at {countOf(described)} again and replaces the appearance above with a fuller one, including anything you typed there. You can undo it.
+                {online && ` About ${dollars(estimateAnalysis(settings, looksAt(described), photos.length))}.`}
+              </p>
+            </div>
           )}
           {chosen.length > 0 && !busy && (
             <DeleteButton

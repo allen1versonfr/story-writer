@@ -1,7 +1,7 @@
 import type { Taste } from "./types.ts";
 
 export const MAX_LEARNED = 20;
-export const NO_TASTE: Taste = { rules: "", learned: [], learning: true };
+export const NO_TASTE: Taste = { rules: "", looks: "", learned: [], learning: true };
 
 /** What the writer is told about this reader, or "" when there is nothing yet. */
 export function tasteText({ rules, learned }: Pick<Taste, "rules" | "learned">): string {

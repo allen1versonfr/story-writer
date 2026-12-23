@@ -8,6 +8,7 @@ import { cost, dollars, estimate } from "../src/lib/cost.ts";
 import { findRun, rewritePassage, runReply, stopWriting, writeNextPart } from "../src/lib/generate.ts";
 import { changedText, hopefuls } from "../src/lib/learn.ts";
 import { DEFAULT_MODELS } from "../src/lib/models.ts";
+import { ollamaEnv } from "../src/lib/ollama-program.ts";
 import { nextModel, publicModel } from "../src/lib/settings.ts";
 import * as store from "../src/lib/store.ts";
 import { fakeAi, type Seen } from "./fake-ai.ts";
@@ -268,4 +269,9 @@ test("a selected passage is rewritten in place, with the space around it kept", 
   await assert.rejects(rewritePassage(part.id, text, 10, 12, "x", signal), /Select some text/);
   await assert.rejects(rewritePassage(part.id, "x".repeat(7000), 0, 7000, "x", signal), /too much/);
   await assert.rejects(rewritePassage(part.id, text, 0, 10, "x", AbortSignal.abort()));
+});
+
+test("Ollama is started with compressed chat memory, unless its owner chose otherwise", () => {
+  assert.deepEqual(ollamaEnv({ NODE_ENV: "test", PATH: "x" }), { NODE_ENV: "test", PATH: "x", OLLAMA_KV_CACHE_TYPE: "q8_0" });
+  assert.equal(ollamaEnv({ NODE_ENV: "test", OLLAMA_KV_CACHE_TYPE: "f16" }).OLLAMA_KV_CACHE_TYPE, "f16");
 });

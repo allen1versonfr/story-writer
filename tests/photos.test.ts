@@ -11,9 +11,11 @@ import { findPictures, writeNextPart } from "../src/lib/generate.ts";
 import { importState, isImporting, startImport, stopImport } from "../src/lib/photo-import.ts";
 import { closeOllama, unloadModels } from "../src/lib/ollama.ts";
 import { labelState, startLabels } from "../src/lib/labels.ts";
+import { lookAt, readLooks, settleOn } from "../src/lib/looks.ts";
 import { validPicks } from "../src/lib/pictures.ts";
 import { shortlist } from "../src/lib/shortlist.ts";
-import { addPhoto, analyzePhotos, pickPhotos, readPhoto, removeCharacter, removePhotos, shrink } from "../src/lib/photos.ts";
+import { pickPhotos } from "../src/lib/cost.ts";
+import { addPhoto, analyzePhotos, readPhoto, removeCharacter, removePhotos, shrink } from "../src/lib/photos.ts";
 import * as store from "../src/lib/store.ts";
 import { fakeMega } from "./fake-mega.ts";
 import { fakeAi, type Seen } from "./fake-ai.ts";
@@ -117,6 +119,15 @@ test("analysis looks once at each of this character's photos, saves what it saw,
   await addPhoto(mine, "new.png", await picture("png", 300, "#abcdef"));
   assert.equal((await analyzePhotos(mine, [], "", () => {}, signal)).looked, 1);
   assert.equal((await analyzePhotos(mine, [store.listPhotos(mine)[0].id], "", () => {}, signal)).looked, 1);
+
+  store.labelPhoto(store.listPhotos(mine)[0].id, "Hair: old note", "Old label.");
+  store.saveTaste({ ...store.getTaste(), looks: "Compare them to an animal." });
+  seen.length = 0;
+  const updated = await analyzePhotos(mine, [], "old text", () => {}, signal, true);
+  assert.ok(seen.every(({ body }) => /Compare them to an animal/.test(JSON.stringify(body.messages))), "description rules go with every question");
+  assert.equal(updated.looked, 4, "an update looks at photos it has seen before");
+  assert.deepEqual([appearance(), store.appearanceBefore(mine)], ["Hair: grey braid\nStyle: practical oilskins", "old text"]);
+  assert.ok(store.listPhotos(mine).every((p) => p.looks === appearance()));
 
   const strangers = store.listPhotos(other).map((photo) => photo.id);
   await assert.rejects(analyzePhotos(mine, strangers, "", () => {}, signal), /Add photos first/);
@@ -235,4 +246,18 @@ test("removing photos or a character removes the files", async () => {
   removeCharacter(id);
   assert.equal(existsSync(folder), false);
   assert.equal(store.listPhotos(id).length, 0);
+});
+
+test("what the vision model couldn't see is left out of a description", () => {
+  assert.equal(readLooks({ age: "indeterminate", build: "Overall build not discernible", eyes: "green, round; no brows or lashes depicted", hair: "red braid.", extra: "like a fox, height is not described" }), "Hair: red braid\nEyes: green, round\nExtra: like a fox");
+});
+
+test("the reader's description rules add to the question, and the limits still come last", () => {
+  for (const ask of [lookAt, settleOn]) {
+    assert.doesNotMatch(ask("  ").question, /reader's rules/);
+    const { question, schema } = ask("Say which animal they resemble.");
+    assert.ok(question.indexOf("Say which animal") < question.indexOf("Whatever the rules above say"));
+    assert.ok("extra" in schema.properties && !("extra" in ask().schema.properties));
+  }
+  assert.equal(readLooks({ hair: "red", extra: "like a fox" }), "Hair: red\nExtra: like a fox");
 });

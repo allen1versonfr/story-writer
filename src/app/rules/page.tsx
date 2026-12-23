@@ -8,17 +8,25 @@ export const metadata: Metadata = { title: "Rules" };
 
 export default async function Page() {
   await connection();
-  const { rules, learned, learning } = getTaste();
+  const { rules, looks, learned, learning } = getTaste();
   return (
     <div className="narrow">
       <h1>Rules</h1>
-      <p className="muted">These go with every message in every chat.</p>
+      <p className="muted">Your rules and what the app learned go with every message in every chat.</p>
       {/* Starts over when something new was learned, so the page never saves an old list over it. */}
-      <EditorForm key={JSON.stringify([rules, learned, learning])} id={1} save={saveTaste} saveLabel="Save rules" base="/rules">
+      <EditorForm key={JSON.stringify([rules, looks, learned, learning])} id={1} save={saveTaste} saveLabel="Save rules" base="/rules">
         <label>
           Your rules
           <small>Anything the writer must always do or avoid. They come before a master prompt.</small>
           <textarea name="rules" rows={8} defaultValue={rules} placeholder={"Get straight to the action.\nNever write what my character says."} />
+        </label>
+        <label>
+          Description rules
+          <small>
+            How the AI describes characters from their photos. To change one that is already written, press Update description on
+            the character&apos;s page. Bodies are only described in general terms, whatever you write here.
+          </small>
+          <textarea name="looks" rows={5} maxLength={1500} defaultValue={looks} placeholder={"Go into detail about hair and eyes.\nSay which animal they remind you of."} />
         </label>
         <label>
           Learned from you

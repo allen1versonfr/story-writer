@@ -2,6 +2,17 @@
 
 Each version's section becomes its release notes on GitHub and in **Settings > Updates**.
 
+## [0.9.1] - 2026-12-22
+
+### Added
+- **Update description** on a character's page looks at their photos again and rewrites an older appearance. It can be undone.
+- **Rules** has a place for your own rules on how characters are described from photos.
+
+### Changed
+- Appearances written from photos say more about the face, expression, hair, eyes, posture, grooming and style.
+- Free models use less graphics memory: about 1.3 GB less for the 12B writing model, at the same speed. This applies when Story
+  Writer starts Ollama, and not if Ollama was already running.
+
 ## [0.9.0] - 2026-12-22
 
 ### Added

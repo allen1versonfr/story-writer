@@ -152,7 +152,7 @@ export async function deleteStory(id: number) {
 export async function saveTaste(form: FormData) {
   return change(() => {
     const learned = text(form, "learned").split("\n").map((line) => line.replace(/^[-*\s]+/, "").trim()).filter(Boolean);
-    store.saveTaste({ rules: text(form, "rules").slice(0, 8000), learned: learned.slice(-MAX_LEARNED), learning: form.has("learning") });
+    store.saveTaste({ rules: text(form, "rules").slice(0, 8000), looks: text(form, "looks").slice(0, 1500), learned: learned.slice(-MAX_LEARNED), learning: form.has("learning") });
   });
 }
 

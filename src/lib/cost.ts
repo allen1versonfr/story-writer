@@ -53,10 +53,17 @@ export function dollars(amount: number): string {
 
 /** How many photos the appearance is written from. The rest of a big folder still gets labels. */
 export const MAX_DESCRIBED = 24;
+
+/** Up to MAX_DESCRIBED photos, spread evenly over the folder. */
+export const pickPhotos = <T>(photos: T[]): T[] =>
+  photos.length <= MAX_DESCRIBED
+    ? photos
+    : Array.from({ length: MAX_DESCRIBED }, (_, i) => photos[Math.floor((i * photos.length) / MAX_DESCRIBED)]);
+
 /** The most tokens one picture used in an older copy of xAI's guide. The current docs give no number. */
 export const PHOTO_TOKENS = 1792;
 
 /** A cautious estimate: most pictures should cost less than this. A video counts as several new photos. */
 export const estimateAnalysis = (prices: Prices, newPhotos: number, allPhotos: number) =>
-  newPhotos * cost(prices, PHOTO_TOKENS + 200, 220) +
-  (allPhotos > 1 ? cost(prices, Math.min(allPhotos, MAX_DESCRIBED) * 170 + 150, 330) : 0);
+  newPhotos * cost(prices, PHOTO_TOKENS + 400, 350) +
+  (allPhotos > 1 ? cost(prices, Math.min(allPhotos, MAX_DESCRIBED) * 270 + 350, 450) : 0);

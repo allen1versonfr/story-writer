@@ -20,7 +20,7 @@ export type MasterPrompt = { id: number; title: string; body: string };
 /** A story opening kept in the vault, with the characters it is for. */
 export type StoryPrompt = { id: number; title: string; body: string; characterIds: number[] };
 /** What the writer is told about the reader in every chat. learned is filled in by the app, oldest first. */
-export type Taste = { rules: string; learned: string[]; learning: boolean };
+export type Taste = { rules: string; /** How characters are described from photos. */ looks?: string; learned: string[]; learning: boolean };
 export type LabelState = { running: boolean; text: string; error: string; left: number };
 /** costExact is 1 when the provider reported the cost itself, 0 when it is worked out from the prices in Settings. */
 export type Part = { id: number; instruction: string; text: string; cost: number; costExact: number; pictures: Picture[] };

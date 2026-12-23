@@ -6,9 +6,9 @@ import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import sharp from "sharp";
 import { askOnce, type Message } from "./ai.ts";
-import { MAX_DESCRIBED } from "./cost.ts";
+import { estimateTokens, pickPhotos } from "./cost.ts";
 import { isVideo, LARGEST_PHOTO, LARGEST_VIDEO, MOMENTS } from "./media.ts";
-import { inVideo, LOOK, LOOK_SCHEMA, MERGE, MERGE_SCHEMA, readLooks, readScene } from "./looks.ts";
+import { inVideo, lookAt, readLooks, readScene, settleOn } from "./looks.ts";
 import { readyModel, unloadModels } from "./ollama.ts";
 import { printOf, samePicture } from "./same-picture.ts";
 import * as store from "./store.ts";
@@ -151,17 +151,12 @@ export function removeCharacter(id: number) {
   rmSync(folder(id), { recursive: true, force: true });
 }
 
-/** Up to MAX_DESCRIBED photos, spread evenly over the folder. */
-export const pickPhotos = <T>(photos: T[]): T[] =>
-  photos.length <= MAX_DESCRIBED
-    ? photos
-    : Array.from({ length: MAX_DESCRIBED }, (_, i) => photos[Math.floor((i * photos.length) / MAX_DESCRIBED)]);
-
 export type Analysis = { cost: number; costExact: number; photos: number; looked: number };
 
 /**
  * Has the vision model look at each photo, then writes the character's appearance from what it saw. Without ids it
- * covers the whole folder but looks only at photos it hasn't seen; photos chosen by id are always looked at again.
+ * covers the whole folder but looks only at photos it hasn't seen; photos chosen by id are always looked at again. With
+ * again, so are the ones the appearance is written from, which brings an old description up to date.
  */
 export async function analyzePhotos(
   characterId: number,
@@ -169,13 +164,16 @@ export async function analyzePhotos(
   currentAppearance: string,
   onProgress: (message: string) => void,
   signal: AbortSignal,
+  again = false,
 ): Promise<Analysis> {
   const photos = store.listPhotos(characterId).filter((photo) => ids.length === 0 || ids.includes(photo.id));
   if (photos.length === 0) throw new Error("Add photos first.");
   const settings = await readyModel(store.getSettings().vision);
+  const rules = store.getTaste().looks;
+  const [looking, settling] = [lookAt(rules), settleOn(rules)];
   const describing = pickPhotos(photos);
   const later = photos.filter((photo) => !describing.includes(photo));
-  const isNew = (photo: Photo) => ids.length > 0 || !photo.looks;
+  const isNew = (photo: Photo) => again || ids.length > 0 || !photo.looks;
   // Free models label the rest of a big folder in the background afterwards. Paid ones do it here, at the price shown.
   const alsoLook = ids.length > 0 || settings.service === "online" ? later.filter((photo) => ids.length > 0 || !photo.note) : [];
   const total = [...describing.filter(isNew), ...alsoLook].length;
@@ -194,7 +192,7 @@ export async function analyzePhotos(
     if (!isNew(photo)) return photo.looks;
     const video = isVideo(photo.file);
     onProgress(`Looking at ${video ? "video" : "photo"} ${++result.looked} of ${total}`);
-    const { text, json } = await ask(video ? inVideo(LOOK) : LOOK, LOOK_SCHEMA, await forVision(photo, 768));
+    const { text, json } = await ask(video ? inVideo(looking.question) : looking.question, looking.schema, await forVision(photo, 768));
     const seen = readLooks(json) || text;
     // Saved at once, so stopping halfway loses nothing.
     store.labelPhoto(photo.id, seen, readScene(json) || seen.slice(0, 300));
@@ -206,7 +204,10 @@ export async function analyzePhotos(
   let appearance = looks[0];
   if (looks.length > 1) {
     onProgress("Writing the appearance");
-    const { text, json } = await ask(`${MERGE}\n\n${looks.join("\n\n---\n\n")}`, MERGE_SCHEMA);
+    // Full notes on many photos can outgrow a small model's memory, so then every other one is left out.
+    let notes = looks;
+    while (notes.length > 2 && estimateTokens(settling.question + notes.join("\n\n---\n\n")) > settings.context - 900) notes = notes.filter((_, i) => i % 2 === 0);
+    const { text, json } = await ask(`${settling.question}\n\nNOTES:\n\n${notes.join("\n\n---\n\n")}`, settling.schema);
     appearance = readLooks(json) || text;
   }
   store.replaceAppearance(characterId, currentAppearance, appearance);
