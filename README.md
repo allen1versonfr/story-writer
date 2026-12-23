@@ -44,8 +44,15 @@ what you type after **Try again**. You can change or delete any of it, or switch
 If the computer feels slow, **Settings > Writing model** can switch to a lighter model or free the graphics memory at once.
 Closing the app frees it too. Clothes in photos are treated as a character's taste, so outfits change with the scene.
 
-When a chat outgrows the model's memory, the oldest messages are left out and the app says so. The rules and characters
-are never cut.
+When a chat outgrows the model's memory, the app writes notes on its oldest part in the background and sends those instead.
+**Chat settings > Story notes** shows them, and you can correct them: a small model can miss a detail. The rules and
+characters are never cut.
+
+Local models often stop well short of a long reply, so the app asks them to carry on until it is about as long as you
+chose. Rules such as "keep replies short" switch that off.
+
+**Search chats** looks through titles, characters and everything written. **Chat settings** also saves a story as a web page
+with its pictures, or as plain text.
 
 ## Use it on your phone
 
@@ -58,9 +65,12 @@ for 15 minutes. The connection isn't encrypted, so use it only on Wi-Fi you trus
 
 ## Your data
 
-In the installed app, choose **File > Open data folder**. When run from source, it's the `data` folder here. To back it
-up, close the app and copy that folder. It holds your stories, photos and any API key as plain files, so don't share it.
-Updating or uninstalling the app leaves it alone.
+In the installed app, choose **File > Open data folder**. When run from source, it's the `data` folder here. It holds
+your stories, photos and any API key as plain files, so don't share it. Updating or uninstalling the app leaves it alone.
+
+The installed app backs up chats, characters and photos once a day and keeps the ten newest backups. **Settings > Backups**
+restores one, or moves them to another drive or a synced folder, which is what protects you if this drive breaks. API keys
+and phone codes are left out of backups.
 
 ## Develop
 

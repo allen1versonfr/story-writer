@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { connection } from "next/server";
+import { BackupSection } from "@/components/BackupSection";
 import { ModelSection } from "@/components/ModelSection";
 import { PhoneSection } from "@/components/PhoneSection";
 import { PHONE_HEADER } from "@/lib/phone";
@@ -29,6 +30,7 @@ export default async function Page() {
         settings={publicModel(vision)}
       />
       {!onPhone && <PhoneSection />}
+      {!onPhone && <BackupSection />}
     </div>
   );
 }

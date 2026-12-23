@@ -41,7 +41,7 @@ export function Exchange({ part, number, photos, onRetry }: Props) {
   }
 
   return (
-    <article className="exchange" aria-label={`Message ${number} and its reply`}>
+    <article className="exchange" id={`part-${part.id}`} aria-label={`Message ${number} and its reply`}>
       <p className="said">{part.instruction || "Carry on"}</p>
       <div>
         {editing ? (

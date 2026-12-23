@@ -6,6 +6,7 @@ import { useState } from "react";
 import { plainTitle } from "@/lib/chat-title";
 import type { StorySummary } from "@/lib/types";
 import { useReplies } from "./liveReplies";
+import { SearchBox } from "./SearchBox";
 
 export function Sessions({ chats }: { chats: StorySummary[] }) {
   const path = usePathname();
@@ -25,18 +26,20 @@ export function Sessions({ chats }: { chats: StorySummary[] }) {
           {open ? "Hide chats" : `Chats (${chats.length})`}
         </button>
       </div>
-      <ul>
-        {chats.map((chat) => (
-          <li key={chat.id}>
-            <Link href={`/stories/${chat.id}`} aria-current={path === `/stories/${chat.id}` ? "page" : undefined}>
-              <span>{plainTitle(chat.title)}</span>
-              <small>
-                {replies.get(chat.id)?.status === "writing" ? "Writing now" : (chat.characterNames ?? "No characters")}
-              </small>
-            </Link>
-          </li>
-        ))}
-      </ul>
+      <SearchBox>
+        <ul>
+          {chats.map((chat) => (
+            <li key={chat.id}>
+              <Link href={`/stories/${chat.id}`} aria-current={path === `/stories/${chat.id}` ? "page" : undefined}>
+                <span>{plainTitle(chat.title)}</span>
+                <small>
+                  {replies.get(chat.id)?.status === "writing" ? "Writing now" : (chat.characterNames ?? "No characters")}
+                </small>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </SearchBox>
     </aside>
   );
 }

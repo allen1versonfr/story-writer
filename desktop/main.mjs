@@ -49,12 +49,22 @@ async function startServer() {
       // Lets phones back in if the owner had that switched on.
       void fetch(`${origin}/api/phone`).catch(() => {});
       setInterval(stayAwake, 20_000);
+      // Soon after opening, then hourly for an app that stays open for days. The server skips it until a day has passed.
+      setTimeout(backUp, 30_000);
+      setInterval(backUp, 3_600_000);
       return;
     }
     await new Promise((resolve) => setTimeout(resolve, 200));
   }
   throw new Error("Its local server didn't answer within 30 seconds.");
 }
+
+const backUp = () =>
+  fetch(`${origin}/api/backup`, {
+    method: "POST",
+    headers: { origin, "Content-Type": "application/json" },
+    body: JSON.stringify({ action: "daily" }),
+  }).catch(() => {});
 
 let awake = null;
 /** Keeps the computer from falling asleep during a reply or download, such as one started from a phone. */

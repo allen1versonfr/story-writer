@@ -141,11 +141,11 @@ test("a saved key never follows a change of service or reaches the browser", () 
 test("Ollama gets the rules as the system prompt, enough memory, and no silent cutting", async () => {
   useOllama("writer");
   const id = newStory();
-  await writeNextPart(id, "Go", 500, () => {});
+  await writeNextPart(id, "Go", 80, () => {});
   const { url, body } = seen.at(-1)!;
   assert.equal(url, "/api/chat");
   assert.deepEqual([body.think, body.truncate, body.shift], [false, false, false]);
-  assert.deepEqual(body.options, { num_ctx: 8192, num_predict: 1000 });
+  assert.deepEqual(body.options, { num_ctx: 8192, num_predict: 160 });
   const messages = body.messages as { role: string; content: string }[];
   assert.deepEqual(messages.map((m) => m.role), ["system", "user"]);
   assert.equal(messages[0].content, "Always past tense.");

@@ -23,6 +23,8 @@ type Props = {
   masterPrompt: MasterPrompt | null;
   characters: Character[];
   parts: Part[];
+  /** The story notes, once a chat has some. */
+  memory?: { text: string; upto: number };
   /** What the writer is told about the reader, from tasteText. */
   taste: string;
   savedMessage: string;
@@ -34,7 +36,7 @@ type Props = {
 };
 
 export function Composer(props: Props) {
-  const { chatId, settings, masterPrompt, characters, parts, taste, savedMessage, savedWords, spent, busy, create } = props;
+  const { chatId, settings, masterPrompt, characters, parts, memory, taste, savedMessage, savedWords, spent, busy, create } = props;
   const router = useRouter();
   const live = useReplies().get(chatId ?? 0);
   const [typed, setTyped] = useState<string | null>(null);
@@ -48,7 +50,7 @@ export function Composer(props: Props) {
   // A message that failed goes back in the box, unless it was a second try at one that is still in the chat.
   const unsent = live ? (live.status === "failed" && live.replaces === undefined ? live.message : "") : busy ? "" : savedMessage;
   const message = typed ?? unsent;
-  const prompt = buildPrompt({ masterPrompt, characters, taste, parts, instruction: message, words, context: settings.context });
+  const prompt = buildPrompt({ masterPrompt, characters, taste, memory, parts, instruction: message, words, context: settings.context });
   const price = estimate(settings, promptText(prompt), words);
   const extras = estimateExtras(settings, words);
   const model = shortName(status?.active ?? settings.model);
@@ -143,7 +145,7 @@ export function Composer(props: Props) {
         <summary>What gets sent</summary>
         <div className="sent">
           <p>
-            {masterPrompt ? `The master prompt "${masterPrompt.title}"` : "No master prompt"}, {taste && "your rules, "}{cast}
+            {masterPrompt ? `The master prompt "${masterPrompt.title}"` : "No master prompt"}, {taste && "your rules, "}{prompt.notesUsed && "the story notes, "}{cast}
             {prompt.wordsTotal > 0 &&
               (prompt.wordsSent === prompt.wordsTotal
                 ? ", and the whole chat so far"
@@ -156,7 +158,7 @@ export function Composer(props: Props) {
           <textarea aria-label="Full prompt" readOnly rows={10} value={promptText(prompt)} />
         </div>
       </details>
-      {prompt.wordsSent < prompt.wordsTotal && !prompt.tooLong && (
+      {prompt.forgets && !prompt.tooLong && (
         <p className="muted">The start of this chat no longer fits in the model&apos;s memory, so mention anything from it that matters.</p>
       )}
     </form>

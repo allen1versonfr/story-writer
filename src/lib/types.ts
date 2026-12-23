@@ -31,8 +31,19 @@ export type Story = {
   /** Dollars spent on this story, including parts deleted since. */
   spent: number;
   characterIds: number[];
+  /** Notes on the parts up to and including memoryUpto, sent when those no longer fit. */
+  memory: string;
+  memoryUpto: number;
+  /** edited: changed by hand. stale: changed by hand, and a part they cover was changed or deleted afterwards. */
+  memoryState: "" | "edited" | "stale";
   parts: Part[];
 };
+/** A chat found by searching, with the words around the match and the part it is in. */
+export type Found = { id: number; title: string; partId: number | null; snippet: string };
+/** folder is empty for the app's own data folder. error is why the latest backup failed. */
+export type BackupPlan = { folder: string; error: string };
+/** chats is null for a backup that can't be read. */
+export type BackupState = BackupPlan & { home: string; backups: { name: string; at: number; chats: number | null }[] };
 
 /** ollama: Ollama's own API. server: a local OpenAI-style server such as llama.cpp. online: a paid service. */
 export type Service = "ollama" | "server" | "online";

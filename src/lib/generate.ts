@@ -3,6 +3,7 @@ import { type Finish, type Message, streamReply } from "./ai.ts";
 import { actualCost, estimateTokens, maxReplyTokens } from "./cost.ts";
 import { readyModel } from "./ollama.ts";
 import { learnFrom } from "./learn.ts";
+import { isNoting, startNotes, stopNotes } from "./memory.ts";
 import { matchPictures } from "./pictures.ts";
 import { buildPrompt, isQuestion, promptText, TOO_LONG } from "./prompt.ts";
 import * as store from "./store.ts";
@@ -71,7 +72,7 @@ export async function runReply(id: string, request: ReplyRequest, send: (event: 
 
 export const isWriting = (storyId?: number) => (storyId === undefined ? running.size > 0 : running.has(storyId));
 /** When something was last being written: now, if it still is. */
-export const lastWriting = () => (running.size > 0 ? Date.now() : (shared.storyLastWriting ?? 0));
+export const lastWriting = () => (running.size > 0 || isNoting() ? Date.now() : (shared.storyLastWriting ?? 0));
 export const stopWriting = (storyId: number) => running.get(storyId)?.abort();
 
 /** Runs one request at a time for a story, and lets stopWriting end it. */
@@ -88,9 +89,10 @@ async function exclusively<T>(storyId: number, work: (controller: AbortControlle
 }
 
 /** Chooses photos for a part that is already written. Returns how many fit. */
-export function findPictures(partId: number): Promise<number> {
+export async function findPictures(partId: number): Promise<number> {
   const part = store.getPart(partId);
   if (!part) throw new Error("This part no longer exists.");
+  await stopNotes();
   return exclusively(part.storyId, async ({ signal }) => {
     const settings = await readyModel(store.getSettings().writing);
     return (await matchPictures(partId, settings, signal)).length;
@@ -98,13 +100,19 @@ export function findPictures(partId: number): Promise<number> {
 }
 
 /** Asks for the next part and saves it. Text that arrived before a stop or failure is saved too: it was paid for. */
-export const writeNextPart = (
+export async function writeNextPart(
   storyId: number,
   instruction: string,
   words: number,
   onText: (text: string) => void,
   extras: Extras = {},
-) => exclusively(storyId, (controller) => write(controller, storyId, instruction, words, onText, extras));
+): Promise<Outcome> {
+  // Notes can wait. Whatever is still missing is picked up again below.
+  await stopNotes();
+  const outcome = await exclusively(storyId, (controller) => write(controller, storyId, instruction, words, onText, extras));
+  startNotes(storyId);
+  return outcome;
+}
 
 type Extras = {
   onSaved?: (partId: number) => void;
@@ -115,10 +123,24 @@ type Extras = {
   feedback?: string;
 };
 
-const isStub = (text: string, words: number) => {
-  const written = text.split(/\s+/).filter(Boolean).length;
-  return written > 0 && written < Math.min(60, words * 0.35);
-};
+const countWords = (text: string) => text.split(/\s+/).filter(Boolean).length;
+
+/** Someone who asks for short replies shouldn't get them stretched. "Short hair" and "short sentences" don't count. */
+const WANTS_SHORT =
+  /\b(short|brief|concise)\w* (repl|answer|scene|response|chapter|part\b|message)|\b(repl|answer|scene|response|chapter|message)\w*( \w+)? (short|brief|concise)|\bkeep (it|this|them) (\w+ )?(short|brief|concise)|\b(under|at most|no more than|max(imum)?( of)?|up to) \d+ words|\b(just|only) (a|one|two|three|\d+)( \w+)? (sentence|line|paragraph)/i;
+const MAX_PASSES = 12;
+/** A model that adds less than this has nothing more to say. */
+const SMALLEST_PASS = 100;
+
+/** Drops a last sentence that was cut off. */
+export function wholeSentences(text: string): string {
+  const ends = [...text.matchAll(/[.!?\u2026]["'\u201d\u2019*)]*(?=\s|$)/g)];
+  const last = ends.at(-1);
+  return last && last.index > text.length / 2 ? text.slice(0, last.index + last[0].length) : text;
+}
+
+const carryOn = (words: number) =>
+  `Carry straight on from your last line with the next ${words} words of the same story. Don't repeat, sum up or start over. Bring in something new through action or dialogue, and don't round the story off.`;
 
 async function write(
   controller: AbortController,
@@ -133,10 +155,14 @@ async function write(
   const retrying = replaces !== undefined && story.parts.at(-1)?.id === replaces;
   const parts = retrying ? story.parts.slice(0, -1) : story.parts;
   const cast = castOf(store.listCharacters(), story.characterIds);
+  const masterPrompt = store.listPrompts().find((p) => p.id === story.promptId) ?? null;
+  const taste = tasteText(store.getTaste());
   const prompt = buildPrompt({
-    masterPrompt: store.listPrompts().find((p) => p.id === story.promptId) ?? null,
+    masterPrompt,
     characters: cast,
-    taste: tasteText(store.getTaste()),
+    taste,
+    // Notes that already cover the reply being replaced would give it away.
+    memory: retrying && story.memoryUpto >= replaces ? undefined : { text: story.memory, upto: story.memoryUpto },
     parts,
     instruction: feedback ? `${instruction.trim() || "Continue."}\n\nYou already tried this once. What I want changed: ${feedback}` : instruction,
     words,
@@ -153,21 +179,39 @@ async function write(
     settings = await readyModel(settings);
     const messages: Message[] = [...prompt.turns];
     if (prompt.system) messages.unshift({ role: "system", content: prompt.system });
-    const listen = async () => {
-      const reply = streamReply(settings, messages, maxReplyTokens(words), controller.signal);
+    const listen = async (messages: Message[], most = maxReplyTokens(words)) => {
+      const reply = streamReply(settings, messages, most, controller.signal);
       for (let next = await reply.next(); ; next = await reply.next()) {
         if (next.done) return next.value;
         text += next.value;
         onText(next.value);
       }
     };
-    finish = await listen();
-    // Small models sometimes stop after a line or two. Free ones get one push to finish the scene.
-    if (settings.service !== "online" && finish.reason === "stop" && isStub(text, words) && !isQuestion(instruction)) {
-      messages.push({ role: "assistant", content: text }, { role: "user", content: `That was too short. Carry straight on from its last line and finish the scene, about ${words} words more. Don't repeat any of it.` });
-      text = `${text.trimEnd()}\n\n`;
+    finish = await listen(messages);
+    if (settings.service !== "online" && finish.reason === "length" && wholeSentences(text) !== text && countWords(text) >= words) {
+      // Long enough already: it only ran on into the limit.
+      text = wholeSentences(text);
+      finish = { ...finish, reason: "stop" };
+    }
+    // Small models stop long before a big word count. Free ones are asked to carry on until the reply is long enough.
+    const stretch = settings.service !== "online" && !isQuestion(instruction);
+    const enough = WANTS_SHORT.test([masterPrompt?.body, taste, instruction, feedback].join("\n")) ? Math.min(60, words * 0.35) : words * 0.85;
+    for (let pass = 1; stretch && pass < MAX_PASSES && finish.reason === "stop"; pass++) {
+      const written = countWords(text);
+      if (written === 0 || written >= enough) break;
+      const soFar = text.trimEnd();
+      text = `${soFar}\n\n`;
       onText("\n\n");
-      finish = await listen();
+      const missing = Math.max(100, Math.min(700, Math.round((words - written) / 50) * 50));
+      // Asked for a little more, models write a lot more, so each pass also gets a hard limit.
+      const most = Math.min(Math.ceil(missing * 1.6), maxReplyTokens(words) - estimateTokens(text));
+      if (most < 100) break;
+      finish = await listen([...messages, { role: "assistant", content: soFar }, { role: "user", content: carryOn(missing) }], most);
+      if (finish.reason === "length") {
+        text = wholeSentences(text);
+        finish = { ...finish, reason: "stop" };
+      }
+      if (countWords(text) - written < SMALLEST_PASS) break;
     }
     if (finish.reason === "length") note = "The reply hit the length limit, so it may stop mid-sentence.";
     if (!text.trim()) throw new Error("The AI service sent back an empty reply. If the model thinks first, turn its thinking off or pick a longer reply.");

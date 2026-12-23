@@ -6,7 +6,9 @@ export type PromptInput = {
   characters: Pick<Character, "name" | "description" | "personality" | "appearance">[];
   /** The reader's rules and learned preferences, from tasteText. */
   taste?: string;
-  parts: Pick<Part, "instruction" | "text">[];
+  /** Notes on the parts up to and including the one with the id upto. */
+  memory?: { text: string; upto: number };
+  parts: (Pick<Part, "instruction" | "text"> & { id?: number })[];
   instruction: string;
   words: number;
   /** How many tokens the model can hold, reply included. */
@@ -21,6 +23,11 @@ export type Prompt = {
   /** Words of the story that were sent, and that exist. */
   wordsSent: number;
   wordsTotal: number;
+  /** Tokens left for earlier turns. */
+  room: number;
+  notesUsed: boolean;
+  /** True when something is left out that the notes don't cover. */
+  forgets: boolean;
   /** True when the rules and characters alone leave no room to write. */
   tooLong: boolean;
 };
@@ -28,6 +35,9 @@ export type Prompt = {
 /** Photos show what someone happened to wear that day, and stories shouldn't repeat it in every scene. */
 const STYLE_NOTE =
   "Any clothing or style below shows a character's taste, not a fixed outfit. Dress them to suit each scene, the weather and the occasion, and change clothes when it makes sense. An outfit named in the story or a message comes first.";
+
+const NOTES_NOTE =
+  "Notes on the earlier part of this chat, which is too long to show. Treat them as true and stay consistent with them, but don't retell them.";
 
 const QUESTION =
   /^((who|what|what's|whats|where|when|why|how|which|is|are|was|were|do|does|did|can you|could you)\b[^\n]*\?|(list|summarize|explain|remind me|tell me)\b[^\n]*)\s*$/i;
@@ -50,32 +60,14 @@ function lastTokens(text: string, tokens: number): string {
   return start >= 0 && start < tail.length / 2 ? tail.slice(start + 2).trim() : tail.trim();
 }
 
-/** Builds what the AI is sent. If a long chat doesn't fit, its oldest turns are left out, never the rules or characters. */
-export function buildPrompt({ masterPrompt, characters, taste = "", parts, instruction, words, context }: PromptInput): Prompt {
-  const profiles = characters.map((c) =>
-    [
-      `## ${c.name}`,
-      c.description.trim() && `Description: ${c.description.trim()}`,
-      c.appearance.trim() && `Appearance: ${c.appearance.trim()}`,
-      c.personality.trim() && `Personality: ${c.personality.trim()}`,
-    ]
-      .filter(Boolean)
-      .join("\n"),
-  );
-  const system = [masterPrompt?.body.trim(), profiles.length > 0 && `# CHARACTERS\n\n${STYLE_NOTE}\n\n${profiles.join("\n\n")}`, taste]
-    .filter(Boolean)
-    .join("\n\n");
-  const fallback = parts.length > 0 ? "Continue the story from where it stops." : "Write the opening of the story.";
-  const said = instruction.trim() || fallback;
-  const message = isQuestion(said)
-    ? `${said}\n\n(This is a question about the story. Answer it in a few plain sentences. Don't write a scene.)`
-    : `MY MESSAGE:\n${said}\n\n${direct(words, taste)}`;
+type Packed = { room: number; earlier: Prompt["turns"]; wordsSent: number; kept: number };
 
-  // The 200 covers the model's own chat markers.
-  const room = context - maxReplyTokens(words) - 200 - estimateTokens(`${system}\n\n${message}`);
+/** Fits as much of the end of the chat as there is room for. kept counts the parts that are there whole. */
+function pack(parts: PromptInput["parts"], room: number, gap: string): Packed {
   const earlier: Prompt["turns"] = [];
   let left = room;
   let wordsSent = 0;
+  let whole = 0;
   for (const part of parts.toReversed()) {
     const said = part.instruction.trim() || "Continue.";
     const text = part.text.trim();
@@ -87,18 +79,71 @@ export function buildPrompt({ masterPrompt, characters, taste = "", parts, instr
       wordsSent += countWords(kept);
     }
     if (kept !== text) {
-      if (earlier.length > 0) earlier[0].content = `(The beginning of this chat is left out.)\n\n${earlier[0].content}`;
+      if (earlier.length > 0) earlier[0].content = `(${gap})\n\n${earlier[0].content}`;
       break;
     }
+    whole++;
     left = fits - estimateTokens(text);
   }
+  return { room, earlier, wordsSent, kept: whole };
+}
+
+/**
+ * Builds what the AI is sent. If a long chat doesn't fit, its oldest turns are left out and the story notes go in their
+ * place. The rules and characters are never left out.
+ */
+export function buildPrompt({ masterPrompt, characters, taste = "", memory, parts, instruction, words, context }: PromptInput): Prompt {
+  const profiles = characters.map((c) =>
+    [
+      `## ${c.name}`,
+      c.description.trim() && `Description: ${c.description.trim()}`,
+      c.appearance.trim() && `Appearance: ${c.appearance.trim()}`,
+      c.personality.trim() && `Personality: ${c.personality.trim()}`,
+    ]
+      .filter(Boolean)
+      .join("\n"),
+  );
+  const systemWith = (notes: string) =>
+    [
+      masterPrompt?.body.trim(),
+      profiles.length > 0 && `# CHARACTERS\n\n${STYLE_NOTE}\n\n${profiles.join("\n\n")}`,
+      notes && `# THE STORY SO FAR\n\n${NOTES_NOTE}\n\n${notes}`,
+      taste,
+    ]
+      .filter(Boolean)
+      .join("\n\n");
+  const fallback = parts.length > 0 ? "Continue the story from where it stops." : "Write the opening of the story.";
+  const said = instruction.trim() || fallback;
+  const message = isQuestion(said)
+    ? `${said}\n\n(This is a question about the story. Answer it in a few plain sentences. Don't write a scene.)`
+    : `MY MESSAGE:\n${said}\n\n${direct(words, taste)}`;
+
   const newest = parts.at(-1)?.text ?? "";
+  const least = newest ? Math.min(300, estimateTokens(newest)) : 0;
+  // The 200 covers the model's own chat markers.
+  const roomWith = (system: string) => context - maxReplyTokens(words) - 200 - estimateTokens(`${system}\n\n${message}`);
+
+  let system = systemWith("");
+  let packed = pack(parts, roomWith(system), "The beginning of this chat is left out.");
+  let notesUsed = false;
+  if (packed.kept < parts.length && memory?.text.trim()) {
+    const fuller = systemWith(memory.text.trim());
+    if (roomWith(fuller) >= least) {
+      system = fuller;
+      packed = pack(parts, roomWith(fuller), "What came before this is in the notes.");
+      notesUsed = true;
+    }
+  }
+  const leftOut = parts.slice(0, parts.length - packed.kept);
   return {
     system,
-    turns: [...earlier, { role: "user", content: message }],
-    wordsSent,
+    turns: [...packed.earlier, { role: "user", content: message }],
+    wordsSent: packed.wordsSent,
     wordsTotal: parts.reduce((sum, part) => sum + countWords(part.text), 0),
-    tooLong: room < (newest ? Math.min(300, estimateTokens(newest)) : 0),
+    room: packed.room,
+    notesUsed,
+    forgets: leftOut.some((part) => !notesUsed || (part.id ?? Infinity) > memory!.upto),
+    tooLong: packed.room < least,
   };
 }
 

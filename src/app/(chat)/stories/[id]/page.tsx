@@ -3,11 +3,13 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Composer } from "@/components/Composer";
 import { DeleteStory } from "@/components/DeleteStory";
+import { StoryNotes } from "@/components/StoryNotes";
 import { StoryForm } from "@/components/StoryForm";
 import { Thread } from "@/components/Thread";
 import { castOf } from "@/lib/cast";
 import { plainTitle } from "@/lib/chat-title";
 import { isWriting } from "@/lib/generate";
+import { isNoting, partsToNote } from "@/lib/memory";
 import { tasteText } from "@/lib/taste";
 import { publicModel } from "@/lib/settings";
 import { getSettings, getStory, getTaste, listCharacters, listPhotos, listPrompts } from "@/lib/store";
@@ -55,6 +57,24 @@ export default async function Page({ params }: Props) {
         <details className="setup">
           <summary>Chat settings</summary>
           <StoryForm story={chat} characters={characters} prompts={prompts} />
+          {/* Starts over when the app has written new notes, so the page never saves old ones over them. */}
+          <StoryNotes key={chat.memory} story={chat} behind={partsToNote(chat).length > 0} writing={isNoting(chat.id)} busy={busy} />
+          {chat.parts.length > 0 && (
+            <div className="saving">
+              <p>
+                Save this story as a file
+                <small>Only the story, without your messages.</small>
+              </p>
+              <div className="row">
+                <a className="button" download href={`/api/export?chat=${chat.id}`}>
+                  With pictures
+                </a>
+                <a className="button" download href={`/api/export?chat=${chat.id}&as=text`}>
+                  Plain text
+                </a>
+              </div>
+            </div>
+          )}
           <DeleteStory id={chat.id} />
         </details>
       </header>
@@ -65,6 +85,7 @@ export default async function Page({ params }: Props) {
         masterPrompt={prompts.find((p) => p.id === chat.promptId) ?? null}
         characters={cast}
         parts={chat.parts}
+        memory={{ text: chat.memory, upto: chat.memoryUpto }}
         taste={tasteText(getTaste())}
         savedMessage={chat.draftInstruction}
         savedWords={chat.replyWords}

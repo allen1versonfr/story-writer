@@ -70,11 +70,16 @@ export function Thread({ chatId, parts, photos, words, settings, busy }: Props) 
 
   useLayoutEffect(() => returnTo(box.current!, reading.current), [live?.pictures, parts]);
 
-  // A chat opens at its end, and a new reply starts at the top of the view. After that only the reader scrolls.
+  // A chat opens at its end or at a search result, and a new reply starts at the top of the view. After that only the reader scrolls.
   useEffect(() => {
     const view = box.current!;
     if (writing && fresh.current) view.scrollTop += fresh.current.getBoundingClientRect().top - view.getBoundingClientRect().top - 12;
-    else if (!opened.current) view.scrollTop = view.scrollHeight;
+    else if (!opened.current) {
+      // A search result opens at the reply it was found in.
+      const found = window.location.hash && document.getElementById(window.location.hash.slice(1));
+      if (found) found.scrollIntoView();
+      else view.scrollTop = view.scrollHeight;
+    }
     opened.current = true;
     reading.current = placeIn(view);
   }, [writing]);

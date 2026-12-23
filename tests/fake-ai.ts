@@ -14,8 +14,14 @@ async function ollamaChat(body: Record<string, unknown>, response: ServerRespons
     : wants.includes("place")
       ? { ...looks, place: "stormy pier", light: "outdoors, night", doing: "holding a lantern" }
       : wants.includes("hair") && looks;
+  const asked = String((body.messages as { content: string }[]).at(-1)!.content);
+  // Each note repeats how its passage starts, so tests can see what was read.
+  const read = asked.split("PASSAGE:")[1]?.trim().split(/\s+/).slice(0, 3).join(" ");
+  const notes = wants.includes("now")
+    ? { facts: [`Noted: ${read}`], now: ["Mara has the lantern."] }
+    : wants.includes("happened") && { happened: ["The merged start.", "The merged rest."] };
   const checked = wants.includes("same_place") && { same_place: true, same_time: true };
-  const sorted = checked || wants.includes("kind") && { kind: "writing preference", instruction: "Avoid flashbacks." };
+  const sorted = notes || checked || wants.includes("kind") && { kind: "writing preference", instruction: "Avoid flashbacks." };
   if (whole || sorted) {
     await wait(delay * 4);
     send({ message: { content: JSON.stringify(whole || sorted) }, done: false });
@@ -24,7 +30,9 @@ async function ollamaChat(body: Record<string, unknown>, response: ServerRespons
   }
   // Writes long enough, in paragraphs, to break the connection halfway.
   const novelist = body.model === "novelist:latest";
-  const lines = body.model === "terse:latest" && (body.messages as unknown[]).length < 3 ? 2 : novelist ? 130 : 12;
+  // Writes about 200 words at a time, whatever it is asked for.
+  const steady = body.model === "steady:latest";
+  const lines = steady ? 34 : body.model === "terse:latest" && (body.messages as unknown[]).length < 3 ? 2 : novelist ? 130 : 12;
   for (let i = 0; i < lines; i++) {
     send({ message: { role: "assistant", content: words(i) + (novelist && i % 6 === 5 ? "\n\n" : "") }, done: false });
     await wait(delay);

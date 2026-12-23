@@ -1,9 +1,9 @@
-import { mkdirSync } from "node:fs";
+import { mkdirSync, renameSync } from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { DEFAULT_MODELS, ONLINE_EXTRAS } from "./models.ts";
 import { NO_TASTE } from "./taste.ts";
-import type { AiSettings, Character, MasterPrompt, Part, Photo, Picture, Story, StoryPrompt, StorySummary, Taste } from "./types.ts";
+import type { AiSettings, BackupPlan, Character, Found, MasterPrompt, Part, Photo, Picture, Story, StoryPrompt, StorySummary, Taste } from "./types.ts";
 
 const SCHEMA = `
   CREATE TABLE IF NOT EXISTS characters (
@@ -72,6 +72,10 @@ const SCHEMA = `
     id INTEGER PRIMARY KEY CHECK (id = 1),
     value TEXT NOT NULL
   );
+  CREATE TABLE IF NOT EXISTS backup_plan (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    value TEXT NOT NULL
+  );
   CREATE TABLE IF NOT EXISTS phone_access (
     id INTEGER PRIMARY KEY CHECK (id = 1),
     value TEXT NOT NULL
@@ -91,6 +95,9 @@ const ADDED_COLUMNS = [
   // The reply as the AI wrote it, kept after an edit until the app has learned from the difference.
   ["parts", "text_before", "TEXT"],
   ["stories", "show_pictures", "INTEGER NOT NULL DEFAULT 1"],
+  ["stories", "memory", "TEXT NOT NULL DEFAULT ''"],
+  ["stories", "memory_upto", "INTEGER NOT NULL DEFAULT 0"],
+  ["stories", "memory_state", "TEXT NOT NULL DEFAULT ''"],
 ];
 
 // Next.js reloads modules while developing, so the open connection lives on globalThis.
@@ -232,7 +239,7 @@ export function getStory(id: number): Story | null {
   const story = db()
     .prepare(
       `SELECT id, title, prompt_id AS promptId, draft_instruction AS draftInstruction, reply_words AS replyWords, spent,
-         show_pictures AS showPictures
+         show_pictures AS showPictures, memory, memory_upto AS memoryUpto, memory_state AS memoryState
        FROM stories WHERE id = ?`,
     )
     .get(id) as Omit<Story, "characterIds" | "parts"> | undefined;
@@ -301,7 +308,59 @@ export function addPart(storyId: number, part: Omit<Part, "id" | "pictures">): n
   });
 }
 
+/**
+ * Call before a part changes or goes. Notes that cover it are dropped, to be written again from what is left, unless
+ * the reader has edited them: then they are kept and marked as out of date.
+ */
+const outdateNotes = (partId: number) =>
+  void db()
+    .prepare(
+      `UPDATE stories SET
+         memory = CASE memory_state WHEN '' THEN '' ELSE memory END,
+         memory_upto = CASE memory_state WHEN '' THEN 0 ELSE memory_upto END,
+         memory_state = CASE memory_state WHEN '' THEN '' ELSE 'stale' END
+       WHERE id = (SELECT story_id FROM parts WHERE id = ?) AND memory_upto >= ?`,
+    )
+    .run(partId, partId);
+
+/** Notes from the app. Whether the reader has edited them stays as it is. */
+export const saveNotes = (storyId: number, text: string, upto: number) =>
+  void db().prepare("UPDATE stories SET memory = ?, memory_upto = ? WHERE id = ?").run(text, upto, storyId);
+
+/** Notes from the reader. Empty ones start over. */
+export const editNotes = (storyId: number, text: string) =>
+  void (text
+    ? db().prepare("UPDATE stories SET memory = ?, memory_state = 'edited' WHERE id = ?").run(text, storyId)
+    : db().prepare("UPDATE stories SET memory = '', memory_upto = 0, memory_state = '' WHERE id = ?").run(storyId));
+
+/** Chats with these words in their title, characters or text, newest first, one result each. */
+export function searchChats(words: string): Found[] {
+  const like = `%${words.replace(/[\\%_]/g, "\\$&")}%`;
+  const found = db()
+    .prepare(
+      `SELECT s.id, s.title, p.id AS partId, coalesce(p.text, '') AS text, coalesce(p.instruction, '') AS instruction
+       FROM stories s
+       LEFT JOIN parts p ON p.id = (
+         SELECT id FROM parts WHERE story_id = s.id AND (text LIKE ?1 ESCAPE '\\' OR instruction LIKE ?1 ESCAPE '\\')
+         ORDER BY id LIMIT 1)
+       WHERE p.id IS NOT NULL OR s.title LIKE ?1 ESCAPE '\\' OR EXISTS (
+         SELECT 1 FROM story_characters sc JOIN characters c ON c.id = sc.character_id
+         WHERE sc.story_id = s.id AND c.name LIKE ?1 ESCAPE '\\')
+       ORDER BY s.updated_at DESC, s.id DESC LIMIT 50`,
+    )
+    .all(like) as { id: number; title: string; partId: number | null; text: string; instruction: string }[];
+  return found.map(({ id, title, partId, text, instruction }) => {
+    const source = [text, instruction].find((t) => t.toLowerCase().includes(words.toLowerCase())) ?? "";
+    const at = source.toLowerCase().indexOf(words.toLowerCase());
+    const start = Math.max(0, at - 40);
+    const end = at + words.length + 60;
+    const snippet = source && `${start > 0 ? "..." : ""}${source.slice(start, end).replace(/\s+/g, " ").trim()}${end < source.length ? "..." : ""}`;
+    return { id, title, partId, snippet };
+  });
+}
+
 export function updatePart(id: number, text: string) {
+  outdateNotes(id);
   const changed = db().prepare("UPDATE parts SET text_before = coalesce(text_before, text), text = ? WHERE id = ?").run(text, id);
   if (!changed.changes) throw new Error("This part no longer exists.");
 }
@@ -352,7 +411,10 @@ export const swapPicture = (partId: number, oldPhoto: number, newPhoto: number) 
     .prepare("UPDATE OR REPLACE pictures SET photo_id = ? WHERE part_id = ? AND photo_id = ?")
     .run(newPhoto, partId, oldPhoto);
 
-export const deletePart = (id: number) => void db().prepare("DELETE FROM parts WHERE id = ?").run(id);
+export function deletePart(id: number) {
+  outdateNotes(id);
+  db().prepare("DELETE FROM parts WHERE id = ?").run(id);
+}
 
 export function getTaste(): Taste {
   const saved = db().prepare("SELECT value FROM taste WHERE id = 1").get();
@@ -394,3 +456,44 @@ export function readPhoneAccess(): PhoneAccess {
 
 export const savePhoneAccess = (access: PhoneAccess) =>
   void db().prepare("INSERT OR REPLACE INTO phone_access (id, value) VALUES (1, ?)").run(JSON.stringify(access));
+
+export function getBackupPlan(): BackupPlan {
+  const row = db().prepare("SELECT value FROM backup_plan").get();
+  return { folder: "", error: "", ...(row && JSON.parse(String(row.value))) };
+}
+
+export const saveBackupPlan = (plan: BackupPlan) =>
+  void db().prepare("INSERT OR REPLACE INTO backup_plan (id, value) VALUES (1, ?)").run(JSON.stringify(plan));
+
+/** Writes a copy of everything but photos to a new file. API keys stay behind, since backups may go to a cloud folder. */
+export function copyDatabase(file: string) {
+  db().prepare("VACUUM INTO ?").run(file);
+  const copy = new DatabaseSync(file);
+  try {
+    // Overwrites deleted text instead of leaving it readable in the file.
+    copy.exec("PRAGMA secure_delete = ON; DELETE FROM phone_access;");
+    const row = copy.prepare("SELECT value FROM settings").get();
+    if (row) {
+      const settings = JSON.parse(String(row.value), (name, value) => (name === "apiKey" ? "" : value));
+      copy.prepare("UPDATE settings SET value = ?").run(JSON.stringify(settings));
+    }
+  } finally {
+    copy.close();
+  }
+}
+
+/** Swaps in another database file. Settings, linked phones and the backup folder belong to this computer, so they stay. */
+export function replaceDatabase(file: string) {
+  const mine = ["settings", "phone_access", "backup_plan"].map((table) => [table, db().prepare(`SELECT value FROM ${table}`).get()?.value] as const);
+  const next = new DatabaseSync(file);
+  try {
+    next.exec(SCHEMA);
+    for (const [table, value] of mine) {
+      if (value !== undefined) next.prepare(`INSERT OR REPLACE INTO ${table} (id, value) VALUES (1, ?)`).run(value);
+    }
+  } finally {
+    next.close();
+  }
+  closeDb();
+  renameSync(file, path.join(dataDir(), "stories.db"));
+}

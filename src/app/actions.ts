@@ -2,7 +2,8 @@
 
 import { castOf } from "@/lib/cast";
 import { chatTitle } from "@/lib/chat-title";
-import { stopWriting } from "@/lib/generate";
+import { isWriting, stopWriting } from "@/lib/generate";
+import { startNotes, stopNotes } from "@/lib/memory";
 import { revalidatePath } from "next/cache";
 import { nextModel } from "@/lib/settings";
 import { removeCharacter, removePhotos } from "@/lib/photos";
@@ -112,6 +113,7 @@ export async function deletePrompt(id: number) {
 }
 
 export async function deleteStory(id: number) {
+  await stopNotes(id);
   return change(() => {
     stopWriting(id);
     store.deleteStory(id);
@@ -153,8 +155,32 @@ export async function undoAppearance(id: number, current: string) {
   });
 }
 
+/** Changes a part. Notes that covered it are written again right away, so the next reply has them. */
+async function changePart(id: number, work: () => void) {
+  const chat = store.getPart(id)?.storyId;
+  if (chat) await stopNotes(chat);
+  const result = change(work);
+  if (chat && !isWriting()) startNotes(chat);
+  return result;
+}
+
 export async function updatePart(id: number, body: string) {
-  return change(() => store.updatePart(id, required(body.trim(), "A part can't be empty. Delete it instead.")));
+  return changePart(id, () => store.updatePart(id, required(body.trim(), "A part can't be empty. Delete it instead.")));
+}
+
+export async function saveNotes(chatId: number, notes: string) {
+  await stopNotes(chatId);
+  return change(() => store.editNotes(chatId, notes.replace(/\r\n/g, "\n").trim().slice(0, 6000)));
+}
+
+/** Throws the notes away and starts over from the chat itself. */
+export async function rewriteNotes(chatId: number) {
+  await stopNotes(chatId);
+  return change(() => {
+    if (isWriting()) throw new Error("A reply is being written. Try again when it's done.");
+    store.editNotes(chatId, "");
+    startNotes(chatId);
+  });
 }
 
 export async function removePicture(partId: number, photoId: number) {
@@ -166,5 +192,5 @@ export async function swapPicture(partId: number, oldPhoto: number, newPhoto: nu
 }
 
 export async function deletePart(id: number) {
-  return change(() => store.deletePart(id));
+  return changePart(id, () => store.deletePart(id));
 }

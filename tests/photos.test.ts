@@ -132,6 +132,9 @@ test("a finished part gets a fitting photo of its own cast, once, unless turned 
   await writeNextPart(cys, "", 500, () => {});
   assert.deepEqual(store.getStory(cys)!.parts[0].pictures, []);
   startLabels(cy);
+  while (labelState(cy).text !== "Paused while you write") await new Promise((resolve) => setTimeout(resolve, 5));
+  // As if the minute of quiet had passed.
+  (globalThis as { storyLastWriting?: number }).storyLastWriting = 0;
   while (labelState(cy).running) await new Promise((resolve) => setTimeout(resolve, 50));
   assert.deepEqual([labelState(cy).left, labelState(cy).error], [0, ""]);
   await writeNextPart(cys, "", 500, () => {});
