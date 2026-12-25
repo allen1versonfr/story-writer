@@ -1,6 +1,6 @@
 # Story Writer
 
-Write long, character-based stories with AI that runs on your own computer, or with Grok.
+Write long, character-based stories with AI that runs on your own computer, or with Grok or Oathbreaker.
 
 ## Install
 
@@ -19,7 +19,7 @@ model loaded in it.
 | Vision | Qwen3.5 9B | 6.6 GB |
 
 Both run free on your own computer. In **Settings** either can be changed to another Ollama model, a llama.cpp server, or
-Grok or another online service that speaks the OpenAI chat completions format. Online services need an API key and are
+Grok, Oathbreaker (uncensored) or another online service that speaks the OpenAI chat completions format. Online services need an API key and are
 billed by that service; the app shows an estimate first and the actual cost afterwards.
 
 ## Write

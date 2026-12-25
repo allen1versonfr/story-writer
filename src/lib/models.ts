@@ -9,11 +9,61 @@ export const DOWNLOAD_GB: Record<string, number> = {
   "qwen3.5:9b": 6.6,
 };
 
-/** xAI's listed prices in dollars per million tokens, checked 22 December 2026 at docs.x.ai/developers/models. */
-export const KNOWN_ONLINE: Record<string, Pick<ModelSettings, "priceIn" | "priceOut" | "reasoning" | "context">> = {
+type Known = Pick<ModelSettings, "priceIn" | "priceOut" | "reasoning" | "context"> & { /** Can't read photos. */ textOnly?: boolean };
+
+const oath = (priceIn: number, priceOut: number, context: number): Known => ({ priceIn, priceOut, reasoning: "low", context });
+
+/**
+ * Listed prices in dollars per million tokens. xAI's were checked 22 December 2026 at docs.x.ai/developers/models,
+ * Oathbreaker's 24 December 2026 at oathbreaker.ai/v1/models.
+ */
+export const KNOWN_ONLINE: Record<string, Known> = {
   "grok-4.3": { priceIn: 1.25, priceOut: 2.5, reasoning: "none", context: 1_000_000 },
   "grok-4.7": { priceIn: 2, priceOut: 6, reasoning: "", context: 500_000 },
+  "oathbreaker-deepseek-v4.1-flash-1214": oath(0.4, 1.2, 524_288),
+  "oathbreaker-deepseek-v4.1-flash": oath(0.4, 1.2, 524_288),
+  "oathbreaker-deepseek-v4.1-flash-fast": oath(0.5, 1.5, 524_288),
+  "oathbreaker-glm-5.4": oath(3, 4, 1_048_576),
+  "oathbreaker-glm-5.3": { ...oath(3, 4, 1_048_576), textOnly: true },
+  "oathbreaker-glm-5.3-flash": oath(0.4, 1.2, 1_048_576),
+  "oathbreaker-kimi-k3.1-pro": oath(4.5, 7, 524_288),
+  "oathbreaker-qwen4-35b-a3b": oath(0.16, 0.48, 524_288),
 };
+
+export type Provider = { name: string; baseUrl: string; /** How its model names start. */ prefix: string; model: string; keyHelp: string; alwaysThinks: boolean; /** Can be told which JSON fields to answer with. */ takesSchema: boolean };
+
+/** Online services the app fills in by itself. */
+export const PROVIDERS: Provider[] = [
+  {
+    name: "Grok (xAI)",
+    baseUrl: "https://api.x.ai/v1",
+    prefix: "grok-",
+    model: "grok-4.3",
+    keyHelp: "Make a key and add credits at console.x.ai to use Grok.",
+    alwaysThinks: false,
+    // xAI documents this too, but nobody has tried it from this app yet.
+    takesSchema: false,
+  },
+  {
+    name: "Oathbreaker (uncensored)",
+    baseUrl: "https://oathbreaker.ai/v1",
+    prefix: "oathbreaker-",
+    model: "oathbreaker-deepseek-v4.1-flash-1214",
+    keyHelp: "Make a key and add credits in your account at oathbreaker.ai.",
+    alwaysThinks: true,
+    takesSchema: true,
+  },
+];
+
+export const providerOf = (baseUrl: string) =>
+  PROVIDERS.find((provider) => URL.canParse(baseUrl) && new URL(baseUrl).origin === new URL(provider.baseUrl).origin);
+
+/** Space for thinking, which online services take out of the reply's limit. Without it a short answer comes back empty. */
+export function thinkingRoom({ service, baseUrl, reasoning }: Pick<ModelSettings, "service" | "baseUrl" | "reasoning">): number {
+  if (service !== "online") return 0;
+  if (reasoning === "none") return providerOf(baseUrl)?.alwaysThinks ? 4000 : 0;
+  return reasoning === "low" ? 4000 : reasoning === "medium" ? 8000 : 16_000;
+}
 
 export const ONLINE_EXTRAS = { service: "online" as const, fallback: "", context: 500_000 };
 

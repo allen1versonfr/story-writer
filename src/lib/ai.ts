@@ -1,5 +1,6 @@
 import { actualCost, estimateTokens, PHOTO_TOKENS } from "./cost.ts";
 import { jsonLines } from "./ollama.ts";
+import { providerOf, thinkingRoom } from "./models.ts";
 import type { ModelSettings } from "./types.ts";
 
 /** images are JPEGs in base64. */
@@ -49,7 +50,7 @@ function ollamaRequest(settings: ModelSettings, messages: Message[], maxTokens: 
   };
 }
 
-function openAiRequest(settings: ModelSettings, messages: Message[], maxTokens: number, temperature?: number) {
+function openAiRequest(settings: ModelSettings, messages: Message[], maxTokens: number, schema?: object, temperature?: number) {
   return {
     path: "/chat/completions",
     body: {
@@ -65,7 +66,8 @@ function openAiRequest(settings: ModelSettings, messages: Message[], maxTokens: 
       })),
       stream: true,
       stream_options: { include_usage: true },
-      max_completion_tokens: maxTokens,
+      max_completion_tokens: maxTokens + thinkingRoom(settings),
+      ...(schema && providerOf(settings.baseUrl)?.takesSchema && { response_format: { type: "json_schema", json_schema: { name: "answer", schema } } }),
       ...(temperature !== undefined && { temperature }),
       ...(settings.reasoning && { reasoning_effort: settings.reasoning }),
     },
@@ -85,7 +87,7 @@ export async function* streamReply(
   const { path, body } =
     settings.service === "ollama"
       ? ollamaRequest(settings, messages, maxTokens, schema, temperature)
-      : openAiRequest(settings, messages, maxTokens, temperature);
+      : openAiRequest(settings, messages, maxTokens, schema, temperature);
   let response: Response;
   try {
     response = await fetch(`${settings.baseUrl}${path}`, {
@@ -116,7 +118,7 @@ export function findJson(text: string): unknown {
   }
 }
 
-/** Asks one question, or a question at the end of a chat, and waits for the whole answer. The schema is enforced by Ollama and only suggested elsewhere. */
+/** Asks one question, or a question at the end of a chat, and waits for the whole answer. The schema reaches Ollama and the services known to take one. */
 export async function askOnce(
   settings: ModelSettings,
   message: Message | Message[],

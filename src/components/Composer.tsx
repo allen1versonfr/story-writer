@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { dollars, estimate, estimateExtras } from "@/lib/cost";
 import { IDEA_WORDS } from "@/lib/ideas";
-import { shortName } from "@/lib/models";
+import { shortName, thinkingRoom } from "@/lib/models";
 import { buildPrompt, promptText, TOO_LONG } from "@/lib/prompt";
 import type { Character, Fact, MasterPrompt, Part, PublicModel, Style } from "@/lib/types";
 import { Ideas } from "./Ideas";
@@ -180,8 +180,8 @@ export function Composer(props: Props) {
                 : `, and the last ${prompt.wordsSent.toLocaleString("en-US")} of the chat's ${prompt.wordsTotal.toLocaleString("en-US")} words`)}
             . {spent > 0 && `This chat has cost ${dollars(spent)}.`}
           </p>
-          {online && settings.reasoning !== "none" && (
-            <p>{model} may think before writing. Thinking is billed too and isn&apos;t in the estimate.</p>
+          {thinkingRoom(settings) > 0 && (
+            <p>{model} may think before writing. Thinking is billed too, and only the &quot;up to&quot; price allows for it.</p>
           )}
           <textarea aria-label="Full prompt" readOnly rows={10} value={promptText(prompt)} />
         </div>

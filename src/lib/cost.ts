@@ -1,10 +1,11 @@
-import { KNOWN_ONLINE } from "./models.ts";
+import { thinkingRoom } from "./models.ts";
 import type { Usage } from "./ai.ts";
 import type { ModelSettings } from "./types.ts";
 
 const LONG_PROMPT = 200_000;
 
 type Prices = Pick<ModelSettings, "model" | "service" | "priceIn" | "priceOut">;
+type Thinker = Prices & Pick<ModelSettings, "baseUrl" | "reasoning">;
 
 /** Rough count: about 4 English characters to a token, and one token for each character of other scripts. */
 export function estimateTokens(text: string): number {
@@ -19,15 +20,16 @@ export const maxReplyTokens = (words: number) => Math.min(words * 2, Math.ceil(w
 export function cost(prices: Prices, tokensIn: number, tokensOut: number): number {
   if (prices.service !== "online") return 0;
   // xAI bills the whole request at double rates once the prompt is this long.
-  const rate = prices.model in KNOWN_ONLINE && tokensIn >= LONG_PROMPT ? 2 : 1;
+  const rate = prices.model.startsWith("grok-") && tokensIn >= LONG_PROMPT ? 2 : 1;
   return (rate * (tokensIn * prices.priceIn + tokensOut * prices.priceOut)) / 1_000_000;
 }
 
-export function estimate(prices: Prices, prompt: string, words: number) {
+/** most also counts all the thinking the model has room for. */
+export function estimate(prices: Thinker, prompt: string, words: number) {
   const tokensIn = estimateTokens(prompt);
   return {
     likely: cost(prices, tokensIn, Math.ceil(words * 1.35)),
-    most: cost(prices, tokensIn, maxReplyTokens(words)),
+    most: cost(prices, tokensIn, maxReplyTokens(words) + thinkingRoom(prices)),
   };
 }
 

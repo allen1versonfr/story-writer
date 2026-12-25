@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { type Result, saveModel } from "@/app/actions";
 import type { DownloadEvent } from "@/app/api/models/route";
-import { DEFAULT_MODELS, DOWNLOAD_GB, KNOWN_ONLINE, SERVICE_DEFAULTS, shortName, WRITING_PRESETS } from "@/lib/models";
+import { DEFAULT_MODELS, DOWNLOAD_GB, KNOWN_ONLINE, providerOf, PROVIDERS, SERVICE_DEFAULTS, shortName, WRITING_PRESETS } from "@/lib/models";
 import type { PublicModel, Role, Service } from "@/lib/types";
 import { EditorForm } from "./EditorForm";
 import { postLines } from "./postLines";
@@ -23,6 +23,8 @@ export function ModelSection({ role, title, about, settings }: Props) {
   const [fits, setFits] = useState<Record<string, string>>({});
   const online = values.service === "online";
   const ollama = values.service === "ollama";
+  const provider = online ? providerOf(values.baseUrl) : undefined;
+  const models = Object.keys(KNOWN_ONLINE).filter((name) => (!provider || name.startsWith(provider.prefix)) && !(role === "vision" && KNOWN_ONLINE[name].textOnly));
 
   // Again after switching, freeing memory or coming back, since other programs open and close in between.
   useEffect(() => {
@@ -45,6 +47,14 @@ export function ModelSection({ role, title, about, settings }: Props) {
     const context = service === "server" ? DEFAULT_MODELS[role].context : values.context;
     // Going back to the saved service brings back what was saved.
     setValues(service === settings.service ? settings : { ...values, context, ...defaults, service });
+  }
+
+  function pickProvider(name: string) {
+    const next = PROVIDERS.find((p) => p.name === name);
+    if (!next) return setValues({ ...values, baseUrl: "", model: "" });
+    // Going back to the saved service brings back the saved model.
+    if (settings.service === "online" && providerOf(settings.baseUrl) === next) return setValues(settings);
+    setValues({ ...values, ...KNOWN_ONLINE[next.model], baseUrl: next.baseUrl, model: next.model });
   }
 
   function pickModel(model: string) {
@@ -171,15 +181,26 @@ export function ModelSection({ role, title, about, settings }: Props) {
           <select name="service" value={values.service} onChange={(e) => pickService(e.target.value as Service)}>
             <option value="ollama">Ollama (free, on your computer)</option>
             <option value="server">llama.cpp or another local server (free)</option>
-            <option value="online">Grok or another online service (paid)</option>
+            <option value="online">Grok, Oathbreaker or another online service (paid)</option>
           </select>
         </label>
+        {online && (
+          <label>
+            Service
+            <select value={provider?.name ?? ""} onChange={(e) => pickProvider(e.target.value)}>
+              {PROVIDERS.map(({ name }) => (
+                <option key={name}>{name}</option>
+              ))}
+              <option value="">Another one that works like OpenAI</option>
+            </select>
+          </label>
+        )}
         <label>
           Model
           <small>
             {ollama && "The name Ollama knows it by. Installed models are suggested as you type."}
             {values.service === "server" && "Most llama.cpp servers ignore this and use the model they were started with."}
-            {online && "grok-4.3 and grok-4.7 fill in their own prices. For any other model, enter them yourself."}
+            {online && (provider ? "The suggested models fill in their own prices. For any other model, enter them yourself." : "Enter the name and prices from the service's own site.")}
           </small>
           <input
             {...field("model")}
@@ -189,7 +210,7 @@ export function ModelSection({ role, title, about, settings }: Props) {
             onChange={(e) => pickModel(e.target.value)}
           />
           <datalist id={`${role}-models`}>
-            {(online ? Object.keys(KNOWN_ONLINE) : (status?.installed ?? [])).map((name) => (
+            {(online ? models : (status?.installed ?? [])).map((name) => (
               <option key={name} value={name} />
             ))}
           </datalist>
@@ -221,7 +242,7 @@ export function ModelSection({ role, title, about, settings }: Props) {
               <small>
                 {settings.hasKey
                   ? "A key is saved. Leave this empty to keep it, unless you change the address."
-                  : "Make a key and add credits at console.x.ai to use Grok."}{" "}
+                  : (provider?.keyHelp ?? "Make a key on the service's own site.")}{" "}
                 It stays on this computer and is only sent to the address above.
               </small>
               <input ref={key} name="apiKey" type="password" autoComplete="off" spellCheck={false} />
@@ -234,10 +255,11 @@ export function ModelSection({ role, title, about, settings }: Props) {
                 value={values.reasoning}
                 onChange={(e) => setValues({ ...values, reasoning: e.target.value })}
               >
-                <option value="none">Off</option>
+                {/* Oathbreaker turns "off" into "low", so offering it would mislead. */}
+                {!provider?.alwaysThinks && <option value="none">Off</option>}
                 <option value="">Let the model decide</option>
                 <option value="low">Low</option>
-                <option value="medium">Medium</option>
+                {!provider?.alwaysThinks && <option value="medium">Medium</option>}
                 <option value="high">High</option>
               </select>
             </label>

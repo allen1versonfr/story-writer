@@ -2,6 +2,16 @@
 
 Each version's section becomes its release notes on GitHub and in **Settings > Updates**.
 
+## [0.13.0] - 2026-12-24
+
+### Added
+- **Oathbreaker**, an uncensored online service, can write stories and describe photos. In **Settings**, set **Runs on** to the
+  online option and **Service** to **Oathbreaker**. Its eight models are listed with their prices; you add your own key.
+
+### Fixed
+- Online models that think before answering now get room for it, so short answers such as ideas no longer come back empty. The
+  "up to" price includes that thinking.
+
 ## [0.12.0] - 2026-12-24
 
 ### Added

@@ -119,7 +119,7 @@ test("a dropped connection keeps the text; a refusal keeps the instruction and h
 });
 
 test("estimates follow the listed prices, doubling for very long prompts", () => {
-  const grok = { service: "online" as const, model: "grok-4.3", priceIn: 1.25, priceOut: 2.5 };
+  const grok = { service: "online" as const, model: "grok-4.3", baseUrl: "https://api.x.ai/v1", reasoning: "none", priceIn: 1.25, priceOut: 2.5 };
   assert.equal(cost(grok, 100_000, 1000), 0.1275);
   assert.equal(cost(grok, 200_000, 1000), 0.505);
   assert.equal(cost({ ...grok, service: "ollama" }, 100_000, 1000), 0);
