@@ -6,6 +6,7 @@ import { dollars } from "@/lib/cost";
 import { estimateLearning } from "@/lib/style-cost";
 import { countWords, FEWEST_WORDS } from "@/lib/style";
 import type { PublicModel, Style, StyleState } from "@/lib/types";
+import { hasRoom } from "./room";
 
 const LOST = "Couldn't reach the app. Check that it's still running, then try again.";
 
@@ -47,6 +48,7 @@ export function StyleLessons({ style, settings }: { style?: Pick<Style, "id" | "
   }, [running, mine, style, router]);
 
   async function send(body: object) {
+    if ("stories" in body && !(await hasRoom("writing"))) return;
     const response = await fetch("/api/styles", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).catch(() => null);
     if (!response?.ok) return setError(LOST);
     const next: StyleState = await response.json();

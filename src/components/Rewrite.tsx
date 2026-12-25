@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { hasRoom } from "./room";
 
 const WISHES = ["Make it shorter", "Add more detail", "Use more dialogue"];
 
@@ -26,6 +27,7 @@ export function Rewrite({ partId, text, onChange, onBusy }: Props) {
   const selected = text.slice(range.start, range.end).trim() !== "";
 
   async function rewrite(wanted: string) {
+    if (!(await hasRoom("writing"))) return;
     setBusy(true);
     onBusy(true);
     setError("");

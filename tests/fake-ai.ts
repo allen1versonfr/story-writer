@@ -53,8 +53,8 @@ export function fakeAi(seen: Seen[] = [], delay = 5, installed = ["writer:latest
     for await (const chunk of request) raw += chunk;
     const body = raw ? JSON.parse(raw) : {};
     const url = request.url!;
-    if (url === "/api/tags") return response.end(JSON.stringify({ models: installed.map((name) => ({ name })) }));
-    if (url === "/api/ps") return response.end(JSON.stringify({ models: loaded.map((name) => ({ name })) }));
+    if (url === "/api/tags") return response.end(JSON.stringify({ models: installed.map((name) => ({ name, size: 7.5e9 })) }));
+    if (url === "/api/ps") return response.end(JSON.stringify({ models: loaded.map((name) => ({ name, size_vram: 5 * 2 ** 30 })) }));
     if (url === "/api/generate" && body.keep_alive === 0) {
       loaded = loaded.filter((name) => name !== body.model);
       return response.end("{}");

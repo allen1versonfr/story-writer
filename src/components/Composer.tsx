@@ -10,6 +10,7 @@ import { buildPrompt, promptText, TOO_LONG } from "@/lib/prompt";
 import type { Character, Fact, MasterPrompt, Part, PublicModel, Style } from "@/lib/types";
 import { Ideas } from "./Ideas";
 import { allowReading } from "./readAloud";
+import { hasRoom } from "./room";
 import { startReply, stopReply, useReplies } from "./liveReplies";
 import { useAwake } from "./useAwake";
 import { useModelStatus } from "./useModelStatus";
@@ -48,6 +49,7 @@ export function Composer(props: Props) {
   const [words, setWords] = useState(savedWords);
   const [creating, setCreating] = useState(false);
   const [asking, setAsking] = useState(false);
+  const [checking, setChecking] = useState(false);
   const { status } = useModelStatus("writing");
   const awake = useAwake();
   const box = useRef<HTMLTextAreaElement>(null);
@@ -62,7 +64,7 @@ export function Composer(props: Props) {
   const model = shortName(status?.active ?? settings.model);
   const online = settings.service === "online";
   // While the model is still being checked, sending is fine: the server checks it again.
-  const ready = awake && (!status || status.active !== null) && !prompt.tooLong && !writing && !busy && !creating && !asking;
+  const ready = awake && (!status || status.active !== null) && !prompt.tooLong && !writing && !busy && !creating && !asking && !checking;
 
   useEffect(() => {
     if (!isTouch()) box.current?.focus();
@@ -78,6 +80,10 @@ export function Composer(props: Props) {
   async function send() {
     if (!ready) return;
     allowReading();
+    setChecking(true);
+    const go = await hasRoom("writing");
+    setChecking(false);
+    if (!go) return;
     let id = chatId ?? null;
     if (id === null && create) {
       setCreating(true);
@@ -136,7 +142,7 @@ export function Composer(props: Props) {
         ref={box}
         placeholder={parts.length ? "What happens next?" : "How does it start?"}
         rows={3}
-        readOnly={!awake}
+        readOnly={!awake || checking}
         value={message}
         onChange={(e) => setTyped(e.target.value)}
         onKeyDown={onKeyDown}

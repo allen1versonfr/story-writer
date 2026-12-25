@@ -55,6 +55,9 @@ go along with your message. If you use stories another AI wrote, check that its 
 
 On a character's page, tap photos or videos to choose them. One can become the main photo, and any number can be removed.
 
+Before a model on this computer loads, the app warns when RAM or graphics memory is short, and you choose whether to go on.
+**Settings > Writing model** shows which models fit right now.
+
 If the computer feels slow, **Settings > Writing model** can switch to a lighter model or free the graphics memory at once.
 Closing the app frees it too. Clothes in photos are treated as a character's taste, so outfits change with the scene.
 

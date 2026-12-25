@@ -11,6 +11,7 @@ import { Rewrite } from "./Rewrite";
 import type { StoryPhoto } from "./StoryPicture";
 import { StoryText } from "./StoryText";
 import { useAction } from "./useAction";
+import { hasRoom } from "./room";
 
 type Props = { part: Part; number: number; photos: StoryPhoto[]; onRetry?: (feedback: string) => void };
 
@@ -30,6 +31,7 @@ export function Exchange({ part, number, photos, onRetry }: Props) {
   const isRead = reading === part.id;
 
   async function findPhotos() {
+    if (!(await hasRoom("writing"))) return;
     setFinding(true);
     setFound("");
     const result = await fetch("/api/write", {

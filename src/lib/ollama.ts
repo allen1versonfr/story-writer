@@ -7,16 +7,18 @@ const used = (shared.storyModels ??= new Set());
 
 const NOT_RUNNING = "Ollama isn't running.";
 
-const same = (a: string, b: string) => {
+export const same = (a: string, b: string) => {
   const full = (name: string) => (/:[^/]+$/.test(name) ? name : `${name}:latest`).toLowerCase();
   return full(a) === full(b);
 };
 
-const installedModels = (baseUrl: string): Promise<string[] | null> =>
+export const modelSizes = (baseUrl: string): Promise<{ name: string; bytes: number }[] | null> =>
   fetch(`${baseUrl}/api/tags`, { signal: AbortSignal.timeout(4000) })
     .then((response) => response.json())
-    .then(({ models }) => models.map((model: { name: string }) => model.name))
+    .then(({ models }) => models.map(({ name, size = 0 }: { name: string; size?: number }) => ({ name, bytes: size })))
     .catch(() => null);
+
+const installedModels = async (baseUrl: string) => (await modelSizes(baseUrl))?.map(({ name }) => name) ?? null;
 
 export async function modelStatus(settings: ModelSettings): Promise<ModelStatus> {
   if (settings.service !== "ollama") {
@@ -55,10 +57,11 @@ export async function readyModel(settings: ModelSettings): Promise<ModelSettings
   return { ...settings, model: active };
 }
 
-const loadedModels = (baseUrl: string): Promise<string[]> =>
+/** The models Ollama has ready, with the bytes each takes on the graphics card. */
+export const loadedModels = (baseUrl: string): Promise<{ name: string; vram: number }[]> =>
   fetch(`${baseUrl}/api/ps`, { signal: AbortSignal.timeout(2000) })
     .then((response) => response.json())
-    .then(({ models }) => models.map((entry: { name: string }) => entry.name))
+    .then(({ models }) => models.map(({ name, size_vram = 0 }: { name: string; size_vram?: number }) => ({ name, vram: size_vram })))
     .catch(() => []);
 
 /** For closing the app: ends Ollama, or only frees this app's models when another program is using Ollama too. */
@@ -66,7 +69,7 @@ export async function closeOllama(all: ModelSettings[]) {
   const local = all.filter((settings) => settings.service === "ollama");
   const ours = [...used, ...local.flatMap(({ model, fallback }) => [model, fallback])].filter(Boolean);
   for (const baseUrl of new Set(local.map((settings) => settings.baseUrl))) {
-    const others = (await loadedModels(baseUrl)).filter((name) => !ours.some((own) => same(own, name)));
+    const others = (await loadedModels(baseUrl)).filter(({ name }) => !ours.some((own) => same(own, name)));
     if (others.length === 0) await endOllama(baseUrl);
   }
   await unloadModels(all);
@@ -78,7 +81,7 @@ export async function unloadModels(all: ModelSettings[]) {
     if (service !== "ollama") continue;
     // Asks what is loaded first, so this never starts a model just to stop it.
     const loaded = await loadedModels(baseUrl);
-    for (const name of loaded.filter((name) => [model, fallback].some((ours) => ours && same(ours, name)))) {
+    for (const { name } of loaded.filter(({ name }) => [model, fallback].some((ours) => ours && same(ours, name)))) {
       await fetch(`${baseUrl}/api/generate`, {
         method: "POST",
         signal: AbortSignal.timeout(5000),

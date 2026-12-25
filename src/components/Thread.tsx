@@ -10,6 +10,7 @@ import { readAloud, stopReading, useReadAloud } from "./readAloud";
 import type { StoryPhoto } from "./StoryPicture";
 import { StoryText } from "./StoryText";
 import { useModelStatus } from "./useModelStatus";
+import { hasRoom } from "./room";
 
 /** The first paragraph in view and how far down it sits, so pictures added above it don't move it. */
 type Place = { index: number; top: number } | null;
@@ -108,7 +109,9 @@ export function Thread({ chatId, parts, photos, words, settings, busy }: Props) 
           part={part}
           number={i + 1}
           photos={photos}
-          onRetry={i === parts.length - 1 && !busy ? (feedback) => startReply(chatId, part.instruction, words, part.id, feedback) : undefined}
+          onRetry={i === parts.length - 1 && !busy ? async (feedback) => {
+            if (await hasRoom("writing")) void startReply(chatId, part.instruction, words, part.id, feedback);
+          } : undefined}
         />
       ))}
       {showLive && live && (

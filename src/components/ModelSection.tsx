@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { type Result, saveModel } from "@/app/actions";
 import type { DownloadEvent } from "@/app/api/models/route";
 import { DEFAULT_MODELS, DOWNLOAD_GB, KNOWN_ONLINE, SERVICE_DEFAULTS, shortName, WRITING_PRESETS } from "@/lib/models";
@@ -20,8 +20,19 @@ export function ModelSection({ role, title, about, settings }: Props) {
   const { status, check } = useModelStatus(role);
   const [switching, setSwitching] = useState(false);
   const [freed, setFreed] = useState("");
+  const [fits, setFits] = useState<Record<string, string>>({});
   const online = values.service === "online";
   const ollama = values.service === "ollama";
+
+  // Again after switching, freeing memory or coming back, since other programs open and close in between.
+  useEffect(() => {
+    if (role !== "writing") return;
+    const look = () =>
+      void (document.visibilityState === "visible" && fetch("/api/memory").then((r) => r.json()).then(({ labels }) => setFits(labels), () => {}));
+    look();
+    document.addEventListener("visibilitychange", look);
+    return () => document.removeEventListener("visibilitychange", look);
+  }, [role, freed, settings.model]);
 
   const field = (name: "baseUrl" | "model" | "fallback" | "context" | "priceIn" | "priceOut") => ({
     name,
@@ -140,6 +151,7 @@ export function ModelSection({ role, title, about, settings }: Props) {
                   ? ` ${DOWNLOAD_GB[preset.model]} GB download.`
                   : ""}
               </p>
+              {fits[preset.model] && <p>{fits[preset.model]}</p>}
             </div>
           ))}
           <div>

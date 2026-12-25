@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { dollars } from "@/lib/cost";
+import { hasRoom } from "./room";
 
 type Props = {
   chatId: number;
@@ -30,6 +31,7 @@ export function Ideas({ chatId, price, disabled, onAsking, onPick }: Props) {
   );
 
   async function ask() {
+    if (!(await hasRoom("writing"))) return;
     const controller = new AbortController();
     request.current = controller;
     setAsking(true);

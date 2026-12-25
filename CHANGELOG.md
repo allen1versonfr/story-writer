@@ -2,6 +2,13 @@
 
 Each version's section becomes its release notes on GitHub and in **Settings > Updates**.
 
+## [0.12.0] - 2026-12-24
+
+### Added
+- A warning before a model on this computer loads while memory is short, such as "Only 1.1 GB of RAM is free". **Go ahead anyway**
+  carries on and stops it asking for an hour. It covers replies, ideas, rewriting, learning a style and describing photos.
+- **Settings > Writing model** shows whether each model fits your computer right now, or how much graphics memory it is short of.
+
 ## [0.11.0] - 2026-12-23
 
 ### Added

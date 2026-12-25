@@ -16,6 +16,7 @@ import { postLines } from "./postLines";
 import { uploadPhotos } from "./uploadPhotos";
 import { useAction } from "./useAction";
 import { useModelStatus } from "./useModelStatus";
+import { hasRoom } from "./room";
 
 type Props = {
   characterId: number;
@@ -63,6 +64,7 @@ export function PhotoFolder({ characterId, photos, portrait, settings, appearanc
   }
 
   async function analyze(again = false) {
+    if (!(await hasRoom("vision"))) return;
     const controller = new AbortController();
     setStopper(controller);
     setBusy(`Waking up ${model}`);

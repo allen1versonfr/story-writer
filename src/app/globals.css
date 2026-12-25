@@ -256,3 +256,7 @@ input[type="range"] { padding: 0; border: 0; background: transparent; accent-col
   .chat:has(.start), .chat:has(.start) .conversation { display: block; height: auto; }
   .chat:has(.start) .thread { overflow: visible; }
 }
+.room { max-width: min(30rem, calc(100vw - 2rem)); padding: 1.5rem; background: var(--sheet); color: var(--ink); border: 1px solid var(--line); border-radius: 4px; }
+.room[open] { display: grid; gap: 1rem; }
+.room::backdrop { background: rgb(0 0 0 / 0.6); }
+.room-check { position: fixed; z-index: 2; left: 50%; bottom: calc(1rem + env(safe-area-inset-bottom)); translate: -50% 0; padding: 0.6rem 1rem; background: var(--sheet); border: 1px solid var(--line); border-radius: 4px; }

@@ -10,6 +10,7 @@ import { MegaLink } from "./MegaLink";
 import { postLines } from "./postLines";
 import { isUsable, uploadPhotos } from "./uploadPhotos";
 import { fetchModelStatus } from "./useModelStatus";
+import { hasRoom } from "./room";
 
 /** Turns a folder of photos into a finished character: named, filled with photos and described. */
 export function FolderCharacter({ online }: { online: boolean }) {
@@ -38,6 +39,9 @@ export function FolderCharacter({ online }: { online: boolean }) {
     }
     // Online models cost money, so there the character's page shows the price and waits for a click.
     if (online || !(await fetchModelStatus("vision")).active) return router.push(`/characters/${id}`);
+
+    // The photos are saved either way, and the character's page can describe them later.
+    if (!(await hasRoom("vision"))) return router.push(`/characters/${id}`);
 
     setMade({ id, name });
     const controller = new AbortController();

@@ -4,6 +4,7 @@ import "@fontsource-variable/literata";
 import "@fontsource-variable/literata/wght-italic.css";
 import "./globals.css";
 import { Nav } from "@/components/Nav";
+import { RoomDialog } from "@/components/RoomDialog";
 import { SetupBanner } from "@/components/SetupBanner";
 import { UpdateNotice } from "@/components/UpdateNotice";
 
@@ -25,6 +26,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <SetupBanner />
         <UpdateNotice />
         <main>{children}</main>
+        <RoomDialog />
       </body>
     </html>
   );
